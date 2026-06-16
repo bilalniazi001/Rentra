@@ -43,7 +43,7 @@ const RefundsPage = () => {
     customer: item.booking?.customer?.name || 'Client',
     refNo: item.referenceNo || `REF-${item.id}`,
     method: item.paymentMethod || 'CASH',
-    amount: `$${parseFloat(item.amount).toLocaleString()}`,
+    amount: `PKR ${parseFloat(item.amount).toLocaleString()}`,
   }));
 
   const totalRefunded = data.reduce((acc, i) => acc + parseFloat(i.amount), 0);

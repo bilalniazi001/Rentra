@@ -46,7 +46,7 @@ const SalesReceiptsPage = () => {
     receiptNo: `REC-${item.id.toString().padStart(5, '0')}`,
     customer: item.booking?.customer?.name || 'Guest Customer',
     method: item.paymentMethod || 'CASH',
-    amount: `$${parseFloat(item.amount).toLocaleString()}`,
+    amount: `PKR ${parseFloat(item.amount).toLocaleString()}`,
     status: 'Paid'
   }));
 

@@ -2,20 +2,11 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { 
-  Search, 
-  ChevronLeft, 
-  ChevronRight, 
-  Zap, 
-  Car, 
-  Shield, 
-  Users, 
-  Settings,
-  ArrowRight,
-  Filter
-} from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
+import {
+  Search, ChevronLeft, ChevronRight, Car, Shield, Users,
+  Settings, ArrowRight, Filter, Fuel, Calendar, X, SlidersHorizontal
+} from 'lucide-react';
 import api from '@/lib/axios';
 
 interface Vehicle {
@@ -27,15 +18,9 @@ interface Vehicle {
   category: string;
   imageUrl?: string;
   seatingCapacity: number;
+  rentalBasis?: string;
 }
 
-interface Category {
-  id: number;
-  name: string;
-  description: string;
-}
-
-// Helper to map category names to our high-quality images with fallback logic
 const getCategoryImage = (name: string) => {
   if (!name) return '/images/fleet/compact.png';
   const n = name.toLowerCase();
@@ -44,262 +29,295 @@ const getCategoryImage = (name: string) => {
   if (n.includes('minivan') || n.includes('mpv') || n.includes('van')) return '/images/fleet/minivan.png';
   if (n.includes('compact') || n.includes('economy') || n.includes('small')) return '/images/fleet/compact.png';
   if (n.includes('truck') || n.includes('pickup') || n.includes('hilux')) return '/images/fleet/truck.png';
-  return '/images/fleet/compact.png'; // Default fallback
+  return '/images/fleet/compact.png';
 };
 
 const FleetPage = () => {
-  const { user } = useAuth();
   const router = useRouter();
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
-  const [categories, setCategories] = useState<string[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-
-  const handleBookingClick = (vId: number) => {
-    router.push(`/bookings/new?vehicleId=${vId}`);
-  };
-
-  const fetchData = async () => {
-    try {
-      const vRes = await api.get('/vehicles');
-      const vData: Vehicle[] = vRes.data;
-      setVehicles(vData);
-      
-      // Derive unique categories from vehicles
-      const uniqueCategories = Array.from(new Set(vData.map(v => v.category).filter(Boolean)));
-      setCategories(uniqueCategories);
-      
-      if (uniqueCategories.length > 0) {
-        setSelectedCategory(uniqueCategories[0]);
-      }
-    } catch (err) {
-      console.error('Error fetching fleet data:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [search, setSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [seatingFilter, setSeatingFilter] = useState<number | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    fetchData();
+    const fetchVehicles = async () => {
+      try {
+        // ?public=true returns only AVAILABLE vehicles
+        const res = await api.get('/vehicles?public=true');
+        setVehicles(res.data);
+      } catch (err) {
+        console.error('Failed to load fleet:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchVehicles();
   }, []);
 
-  const scroll = (direction: 'left' | 'right') => {
-    if (scrollContainerRef.current) {
-      const { scrollLeft, clientWidth } = scrollContainerRef.current;
-      const scrollTo = direction === 'left' 
-        ? scrollLeft - clientWidth / 2 
-        : scrollLeft + clientWidth / 2;
-      
-      scrollContainerRef.current.scrollTo({
-        left: scrollTo,
-        behavior: 'smooth'
-      });
+  const categories = ['ALL', ...Array.from(new Set(vehicles.map(v => v.category).filter(Boolean)))];
+
+  const filtered = vehicles.filter(v => {
+    const matchSearch = v.model.toLowerCase().includes(search.toLowerCase()) ||
+      v.plateNo.toLowerCase().includes(search.toLowerCase()) ||
+      v.category?.toLowerCase().includes(search.toLowerCase());
+    const matchCat = selectedCategory === 'ALL' || v.category === selectedCategory;
+    const matchSeat = !seatingFilter || v.seatingCapacity >= seatingFilter;
+    return matchSearch && matchCat && matchSeat;
+  });
+
+  const scroll = (dir: 'left' | 'right') => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollBy({ left: dir === 'left' ? -400 : 400, behavior: 'smooth' });
     }
   };
-
-  const filteredVehicles = vehicles.filter(v => v.category === selectedCategory);
 
   return (
     <div className="bg-white min-h-screen text-black font-sans selection:bg-rentra-orange selection:text-white">
-      
-      {/* SECTION 1: HEADER */}
-      <div className="pt-32 pb-16 px-6 max-w-7xl mx-auto flex flex-col md:flex-row md:items-end justify-between gap-8">
-        <div className="space-y-4">
-          <span className="px-5 py-2 bg-black/5 border border-black/5 rounded-full text-[10px] font-black uppercase tracking-[0.4em] text-rentra-orange inline-block">Premium Collection</span>
+
+      {/* ── Navbar ── */}
+      <nav className="fixed top-0 w-full z-[1000] bg-white/90 backdrop-blur-md py-4 border-b border-black/5 shadow-sm">
+        <div className="max-w-7xl mx-auto px-6 flex items-center justify-between">
+          <Link href="/" className="flex items-center gap-3 text-2xl font-black tracking-tighter text-black uppercase">
+            <img src="/images/logo.png" alt="Rentra" className="w-9 h-9 object-contain" />
+            RENT<span className="text-rentra-orange">RA.</span>
+          </Link>
+          <ul className="hidden lg:flex items-center gap-8 text-[11px] font-black uppercase tracking-widest text-black/50">
+            {[{ label: 'Fleet', href: '/fleet' }, { label: 'Rewards', href: '/rewards' }, { label: 'Business', href: '/business' }].map(i => (
+              <li key={i.label}><Link href={i.href} className="hover:text-black transition-colors">{i.label}</Link></li>
+            ))}
+          </ul>
+          <div className="flex items-center gap-4">
+            <Link href="/login" className="text-[11px] font-black uppercase tracking-widest text-black/40 hover:text-black transition-colors hidden md:block">Login</Link>
+            <Link href="/register" className="px-6 py-2.5 bg-slate-900 text-white rounded-full text-[11px] font-black uppercase tracking-widest hover:bg-rentra-orange transition-all">Register</Link>
+          </div>
+        </div>
+      </nav>
+
+      {/* ── Hero Header ── */}
+      <div className="pt-32 pb-16 px-6 max-w-7xl mx-auto">
+        <div className="space-y-4 mb-10">
+          <span className="px-5 py-2 bg-black/5 border border-black/5 rounded-full text-[10px] font-black uppercase tracking-[0.4em] text-rentra-orange inline-block">
+            {loading ? '...' : `${vehicles.length} Vehicles Available`}
+          </span>
           <h1 className="text-6xl md:text-8xl font-black tracking-tighter leading-[0.85] uppercase text-black">
             MEET THE <br /><span className="text-rentra-orange">FLEET.</span>
           </h1>
         </div>
-        <div className="flex gap-4">
-           <div className="relative">
-              <Search className="absolute left-6 top-1/2 -translate-y-1/2 text-black/20" size={20} />
-              <input 
-                type="text" 
-                placeholder="Search vehicles..." 
-                className="pl-16 pr-8 py-5 bg-black/[0.03] border border-black/5 rounded-[2rem] text-sm font-bold focus:border-rentra-orange/50 outline-none transition-all w-full md:w-80 text-black placeholder:text-black/20"
-              />
-           </div>
+
+        {/* Search + Filters */}
+        <div className="flex flex-col md:flex-row gap-4 items-start md:items-center">
+          <div className="relative flex-1 max-w-md">
+            <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-black/20" size={18} />
+            <input
+              type="text"
+              placeholder="Search by model, category..."
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              className="w-full pl-14 pr-5 py-4 bg-black/[0.03] border border-black/5 rounded-2xl text-sm font-bold focus:border-rentra-orange/40 outline-none transition-all text-black placeholder:text-black/20"
+            />
+            {search && (
+              <button onClick={() => setSearch('')} className="absolute right-4 top-1/2 -translate-y-1/2 text-black/20 hover:text-black">
+                <X size={16} />
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-3 flex-wrap">
+            <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-black/30 bg-black/[0.03] px-4 py-2.5 rounded-xl border border-black/5">
+              <Users size={14} /> Min Seats:
+            </div>
+            {[null, 2, 5, 7].map(s => (
+              <button
+                key={s ?? 'all'}
+                onClick={() => setSeatingFilter(s)}
+                className={`px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+                  seatingFilter === s
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-white border border-black/10 text-black/40 hover:text-black'
+                }`}
+              >
+                {s === null ? 'All' : `${s}+`}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
-      {/* SECTION 2: THE CAROUSEL (Enterprise Style) */}
-      <section className="bg-[#f8f8f8] py-20 overflow-hidden relative border-y border-black/5 shadow-inner">
+      {/* ── Category Carousel ── */}
+      <section className="bg-[#f8f8f8] py-16 overflow-hidden border-y border-black/5">
         <div className="max-w-7xl mx-auto px-6 relative">
-          
-          {/* Navigation Arrows */}
-          <button 
-            onClick={() => scroll('left')}
-            className="absolute -left-4 top-1/2 -translate-y-1/2 z-10 w-14 h-14 flex items-center justify-center bg-white border border-black/10 rounded-full shadow-2xl hover:bg-rentra-orange hover:text-white transition-all transform hover:scale-110 active:scale-95 translate-x-4"
-          >
-            <ChevronLeft size={28} />
+          <button onClick={() => scroll('left')} className="absolute -left-2 top-1/2 -translate-y-1/2 z-10 w-12 h-12 flex items-center justify-center bg-white border border-black/10 rounded-full shadow-xl hover:bg-rentra-orange hover:text-white transition-all translate-x-2">
+            <ChevronLeft size={22} />
           </button>
-          
-          <button 
-            onClick={() => scroll('right')}
-            className="absolute -right-4 top-1/2 -translate-y-1/2 z-10 w-14 h-14 flex items-center justify-center bg-white border border-black/10 rounded-full shadow-2xl hover:bg-rentra-orange hover:text-white transition-all transform hover:scale-110 active:scale-95 -translate-x-4"
-          >
-            <ChevronRight size={28} />
+          <button onClick={() => scroll('right')} className="absolute -right-2 top-1/2 -translate-y-1/2 z-10 w-12 h-12 flex items-center justify-center bg-white border border-black/10 rounded-full shadow-xl hover:bg-rentra-orange hover:text-white transition-all -translate-x-2">
+            <ChevronRight size={22} />
           </button>
 
-          {/* Cards Container */}
-          <div 
-            ref={scrollContainerRef}
-            className="flex gap-8 overflow-x-auto no-scrollbar pb-12 snap-x snap-mandatory"
-          >
-            {categories.map((catName) => (
-              <button 
-                key={catName}
-                onClick={() => setSelectedCategory(catName)}
-                className={`flex-shrink-0 w-[320px] md:w-[380px] group snap-center transition-all duration-500`}
+          <div ref={scrollRef} className="flex gap-6 overflow-x-auto no-scrollbar pb-4 snap-x snap-mandatory">
+            {categories.map(cat => (
+              <button
+                key={cat}
+                onClick={() => setSelectedCategory(cat)}
+                className="flex-shrink-0 snap-center"
               >
-                <div className={`relative aspect-[16/10] w-full rounded-[2.5rem] overflow-hidden transition-all duration-500 flex flex-col items-center justify-center p-8 ${
-                  selectedCategory === catName 
-                    ? 'bg-white shadow-[0_20px_40px_rgba(0,0,0,0.08)] scale-105' 
-                    : 'bg-transparent grayscale opacity-40 hover:grayscale-0 hover:opacity-100'
+                <div className={`w-[220px] rounded-[2rem] p-6 transition-all duration-300 flex flex-col items-center gap-4 ${
+                  selectedCategory === cat
+                    ? 'bg-white shadow-xl scale-105'
+                    : 'bg-transparent opacity-40 hover:opacity-80'
                 }`}>
-                  {/* Real Car Image */}
-                  <div className="relative w-full h-full flex items-center justify-center transform group-hover:scale-110 transition-transform duration-700">
-                     <img 
-                        src={getCategoryImage(catName)} 
-                        alt={catName}
-                        className="w-full h-auto object-contain drop-shadow-[0_15px_15px_rgba(0,0,0,0.15)]"
-                     />
-                  </div>
-                </div>
-
-                <div className="mt-8 text-center space-y-2">
-                   <h3 className={`text-xl font-black uppercase tracking-tight transition-colors ${selectedCategory === catName ? 'text-rentra-orange' : 'text-black/40'}`}>
-                      {catName}
-                   </h3>
-                   <div className={`w-8 h-1 mx-auto rounded-full transition-all duration-500 ${selectedCategory === catName ? 'bg-rentra-orange w-16' : 'bg-transparent'}`}></div>
+                  {cat !== 'ALL' ? (
+                    <img src={getCategoryImage(cat)} alt={cat} className="w-full h-24 object-contain drop-shadow-lg" />
+                  ) : (
+                    <div className="w-full h-24 flex items-center justify-center">
+                      <Car size={48} className="text-black/20" />
+                    </div>
+                  )}
+                  <p className={`text-sm font-black uppercase tracking-tight transition-colors ${
+                    selectedCategory === cat ? 'text-rentra-orange' : 'text-black/40'
+                  }`}>{cat}</p>
+                  {selectedCategory === cat && (
+                    <div className="w-8 h-0.5 bg-rentra-orange rounded-full" />
+                  )}
                 </div>
               </button>
             ))}
           </div>
-
-          {/* Action Button */}
-          <div className="flex justify-center mt-8">
-             <button className="px-12 py-5 bg-rentra-orange text-white rounded-full text-xs font-black uppercase tracking-widest hover:bg-black transition-all transform hover:-translate-y-1 shadow-xl flex items-center gap-4">
-                View All Vehicles
-                <ArrowRight size={18} />
-             </button>
-          </div>
         </div>
       </section>
 
-      {/* SECTION 3: VEHICLE GRID (Light Theme) */}
-      <section className="px-6 py-24 bg-white">
-        <div className="max-w-7xl mx-auto space-y-16">
-          <div className="flex flex-col md:flex-row items-center justify-between border-b border-black/5 pb-10 gap-6">
-            <h2 className="text-3xl font-[1000] uppercase tracking-tighter">
-               AVAILABLE <span className="text-rentra-orange">UNITS</span>
+      {/* ── Vehicle Grid ── */}
+      <section className="px-6 py-20 bg-white">
+        <div className="max-w-7xl mx-auto">
+
+          <div className="flex flex-col md:flex-row items-start md:items-center justify-between border-b border-black/5 pb-8 mb-12 gap-4">
+            <h2 className="text-3xl font-black uppercase tracking-tighter">
+              Available <span className="text-rentra-orange">Units</span>
+              <span className="text-black/20 ml-3 text-2xl">({filtered.length})</span>
             </h2>
-            <div className="flex items-center gap-8 text-black/30 text-[10px] font-black uppercase tracking-widest bg-black/[0.03] px-8 py-3 rounded-full">
-               <div className="flex items-center gap-2 cursor-pointer hover:text-black transition-colors">
-                  <Filter size={14} /> Sort: Price
-               </div>
-               <div className="w-px h-4 bg-black/10"></div>
-               <div className="flex items-center gap-2 cursor-pointer hover:text-black transition-colors">
-                  Capacity: {filteredVehicles.length}
-               </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-12">
-            {loading ? (
-               [1,2,3].map(i => (
-                 <div key={i} className="h-[600px] bg-black/[0.02] rounded-[4rem] animate-pulse border border-black/5"></div>
-               ))
-            ) : filteredVehicles.map((v) => (
-              <div key={v.id} className="relative h-[650px] bg-white border border-black/[0.06] rounded-[4rem] overflow-hidden group hover:border-rentra-orange/30 hover:shadow-[0_30px_60px_-15px_rgba(0,0,0,0.1)] transition-all duration-700">
-                {/* Background Shadow Text */}
-                <div className="absolute top-10 left-10 pointer-events-none transition-all duration-700 group-hover:translate-x-4">
-                  <span className="text-9xl font-black text-black/[0.02] uppercase leading-none block select-none">
-                    {v.model.split(' ')[0]}
-                  </span>
-                </div>
-
-                {/* Main Image Interaction Area */}
-                <div className="absolute inset-x-0 top-32 flex justify-center p-12 pointer-events-none group-hover:scale-110 transition-transform duration-1000">
-                    <img 
-                      src={v.imageUrl || getCategoryImage(v.category)} 
-                      alt={v.model}
-                      className={v.imageUrl ? "w-full h-full object-cover group-hover:opacity-60 transition-opacity duration-700" : "w-full h-auto object-contain opacity-20 group-hover:opacity-40 transition-opacity duration-700"} 
-                    />
-                </div>
-
-                {/* Content Overlay */}
-                <div className="absolute inset-0 p-12 flex flex-col justify-between">
-                   <div className="flex justify-between items-start">
-                      <div className="flex flex-col gap-1">
-                         <span className="text-[11px] font-black uppercase tracking-[0.3em] text-rentra-orange">{v.category}</span>
-                         <h3 className="text-4xl font-black uppercase tracking-tight text-black group-hover:text-rentra-orange transition-colors">{v.model}</h3>
-                      </div>
-                      <div className="px-4 py-2 bg-emerald-50 border border-emerald-100 rounded-full flex items-center gap-2">
-                         <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]"></div>
-                         <span className="text-[9px] font-black uppercase tracking-widest text-emerald-700">AVAILABLE</span>
-                      </div>
-                   </div>
-
-                   <div className="space-y-10">
-                      <div className="grid grid-cols-3 gap-6">
-                         <div className="space-y-1">
-                            <p className="text-[9px] font-black uppercase tracking-widest text-black/20">Seating</p>
-                            <p className="text-sm font-bold flex items-center gap-2"><Users size={14} className="text-rentra-orange" /> {v.seatingCapacity}</p>
-                         </div>
-                         <div className="space-y-1">
-                            <p className="text-[9px] font-black uppercase tracking-widest text-black/20">Transmission</p>
-                            <p className="text-sm font-bold flex items-center gap-2"><Settings size={14} className="text-rentra-orange" /> Auto</p>
-                         </div>
-                         <div className="space-y-1">
-                            <p className="text-[9px] font-black uppercase tracking-widest text-black/20">Protocol</p>
-                            <p className="text-sm font-bold flex items-center gap-2"><Shield size={14} className="text-rentra-orange" /> Insured</p>
-                         </div>
-                      </div>
-
-                      <div className="flex items-center gap-4">
-                         <button 
-                           onClick={() => handleBookingClick(v.id)}
-                           className="flex-1 py-5 bg-black text-white rounded-[2rem] text-[11px] font-black uppercase tracking-widest hover:bg-rentra-orange transition-all transform hover:-translate-y-1 shadow-2xl shimmer-btn"
-                         >
-                            Book This Unit
-                         </button>
-                         <button className="w-16 h-16 flex items-center justify-center bg-black/[0.03] border border-black/5 rounded-[2rem] text-black/20 hover:text-black hover:bg-black/5 transition-all">
-                            <ArrowRight size={24} />
-                         </button>
-                      </div>
-                   </div>
-                </div>
-              </div>
-            ))}
-            {!loading && filteredVehicles.length === 0 && (
-               <div className="col-span-full py-40 text-center space-y-6">
-                  <div className="w-24 h-24 bg-black/[0.02] rounded-full flex items-center justify-center mx-auto text-black/10">
-                     <Car size={40} />
-                  </div>
-                  <h3 className="text-2xl font-black uppercase tracking-tighter text-black/40">No units found in this category.</h3>
-                  <button className="text-[10px] font-black uppercase tracking-widest text-rentra-orange border-b border-rentra-orange pb-1" onClick={() => setSelectedCategory(categories[0]?.id)}>VIEW ENTIRE FLEET</button>
-               </div>
+            {selectedCategory !== 'ALL' && (
+              <button onClick={() => setSelectedCategory('ALL')} className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-black/40 hover:text-rentra-orange transition-colors">
+                <X size={14} /> Clear Filter
+              </button>
             )}
           </div>
+
+          {loading ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
+              {[1, 2, 3, 4, 5, 6].map(i => (
+                <div key={i} className="h-[560px] bg-black/[0.02] rounded-[3rem] animate-pulse border border-black/5" />
+              ))}
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="py-40 text-center space-y-6">
+              <div className="w-20 h-20 bg-black/[0.02] rounded-full flex items-center justify-center mx-auto text-black/10">
+                <Car size={36} />
+              </div>
+              <h3 className="text-2xl font-black uppercase tracking-tighter text-black/30">No vehicles found.</h3>
+              <button
+                onClick={() => { setSearch(''); setSelectedCategory('ALL'); setSeatingFilter(null); }}
+                className="text-[10px] font-black uppercase tracking-widest text-rentra-orange border-b border-rentra-orange pb-1"
+              >
+                Clear all filters
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
+              {filtered.map(v => (
+                <div
+                  key={v.id}
+                  className="relative bg-white border border-black/[0.06] rounded-[3rem] overflow-hidden group hover:border-rentra-orange/30 hover:shadow-[0_30px_60px_-15px_rgba(0,0,0,0.08)] transition-all duration-500"
+                >
+                  {/* Image area */}
+                  <div className="relative h-52 bg-[#f8f8f8] overflow-hidden flex items-center justify-center p-8">
+                    <div className="absolute top-4 right-4">
+                      <span className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 border border-emerald-100 rounded-full text-[9px] font-black text-emerald-700 uppercase">
+                        <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Available
+                      </span>
+                    </div>
+                    <img
+                      src={v.imageUrl || getCategoryImage(v.category)}
+                      alt={v.model}
+                      className="w-full h-full object-contain group-hover:scale-110 transition-transform duration-700 drop-shadow-lg"
+                    />
+                  </div>
+
+                  {/* Info */}
+                  <div className="p-8 space-y-6">
+                    <div>
+                      <span className="text-[9px] font-black uppercase tracking-widest text-rentra-orange">{v.category}</span>
+                      <h3 className="text-2xl font-black uppercase tracking-tight text-black mt-1 group-hover:text-rentra-orange transition-colors">
+                        {v.model}
+                      </h3>
+                      <p className="text-[10px] text-black/30 font-bold mt-0.5">{v.plateNo}</p>
+                    </div>
+
+                    {/* Specs */}
+                    <div className="grid grid-cols-3 gap-4 py-4 border-y border-black/5">
+                      <div className="text-center">
+                        <Users size={14} className="text-rentra-orange mx-auto mb-1" />
+                        <p className="text-[9px] font-black uppercase text-black/30">Seats</p>
+                        <p className="text-sm font-black text-black">{v.seatingCapacity}</p>
+                      </div>
+                      <div className="text-center">
+                        <Settings size={14} className="text-rentra-orange mx-auto mb-1" />
+                        <p className="text-[9px] font-black uppercase text-black/30">Trans.</p>
+                        <p className="text-sm font-black text-black">Auto</p>
+                      </div>
+                      <div className="text-center">
+                        <Shield size={14} className="text-rentra-orange mx-auto mb-1" />
+                        <p className="text-[9px] font-black uppercase text-black/30">Status</p>
+                        <p className="text-sm font-black text-emerald-600">Insured</p>
+                      </div>
+                    </div>
+
+                    {/* CTA */}
+                    <div className="flex gap-3">
+                      <Link
+                        href={`/bookings/new?vehicleId=${v.id}`}
+                        className="flex-1 py-4 bg-black text-white rounded-2xl text-[10px] font-black uppercase tracking-widest text-center hover:bg-rentra-orange transition-all transform hover:-translate-y-0.5 shadow-lg"
+                      >
+                        Book This Vehicle
+                      </Link>
+                      <Link
+                        href={`/fleet/${v.id}`}
+                        className="w-14 h-14 flex items-center justify-center bg-black/[0.03] border border-black/5 rounded-2xl text-black/20 hover:text-black hover:bg-black/5 transition-all flex-shrink-0"
+                      >
+                        <ArrowRight size={20} />
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
-      {/* SECTION 4: CALL TO ACTION */}
-      <section className="bg-rentra-orange py-32 px-6">
-         <div className="max-w-7xl mx-auto flex flex-col items-center text-center space-y-12">
-            <h2 className="text-5xl md:text-8xl font-black uppercase tracking-tighter leading-none text-white">
-               SOPHISTICATED <br />TRAVEL SOLUTIONS.
+      {/* ── CTA ── */}
+      <section className="bg-rentra-orange py-24 px-6">
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-10">
+          <div>
+            <h2 className="text-4xl md:text-6xl font-black uppercase tracking-tighter text-white leading-none">
+              Ready to Drive?
             </h2>
-            <p className="text-sm md:text-base font-bold uppercase tracking-[0.3em] text-white/60 max-w-2xl">
-               From professional chauffeurs to elite long-term corporate leasing. Experience the premium standard of global mobility.
+            <p className="text-white/60 font-bold uppercase tracking-widest text-sm mt-3">
+              Create a free account to track your bookings and access exclusive offers.
             </p>
-            <div className="flex flex-col sm:flex-row gap-6">
-               <button className="px-12 py-6 bg-white text-black rounded-full text-xs font-black uppercase tracking-widest hover:scale-105 transition-all shadow-2xl">CORPORATE LEASING</button>
-               <button className="px-12 py-6 bg-black text-white rounded-full text-xs font-black uppercase tracking-widest hover:scale-105 transition-all shadow-2xl">CONTACT CONCIERGE</button>
-            </div>
-         </div>
+          </div>
+          <div className="flex gap-4">
+            <Link href="/register">
+              <button className="px-10 py-5 bg-white text-black rounded-full text-[11px] font-black uppercase tracking-widest hover:scale-105 transition-all shadow-2xl">
+                Create Account
+              </button>
+            </Link>
+            <Link href="/login">
+              <button className="px-10 py-5 bg-black text-white rounded-full text-[11px] font-black uppercase tracking-widest hover:scale-105 transition-all">
+                Sign In
+              </button>
+            </Link>
+          </div>
+        </div>
       </section>
     </div>
   );

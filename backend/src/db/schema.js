@@ -107,6 +107,8 @@ exports.bookings = pgTable('bookings', {
   otherLiabilities: numeric('other_liabilities', { precision: 12, scale: 2 }).default(0),
   assignedDriverId: integer('assigned_driver_id').references(() => exports.users.id, { onDelete: 'set null' }),
   ownerName: varchar('owner_name', { length: 255 }),
+  tripStartedAt: timestamp('trip_started_at'),
+  pickedUpAt: timestamp('picked_up_at'),
   
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
@@ -293,6 +295,30 @@ exports.payrollRelations = relations(exports.payrolls, ({ one }) => ({
   employee: one(exports.users, {
     fields: [exports.payrolls.employeeId],
     references: [exports.users.id],
+  }),
+}));
+
+// Notifications
+exports.notifications = pgTable('notifications', {
+  id: serial('id').primaryKey(),
+  userId: integer('user_id').notNull().references(() => exports.users.id, { onDelete: 'cascade' }),
+  title: varchar('title', { length: 255 }).notNull(),
+  message: text('message').notNull(),
+  type: varchar('type', { length: 50 }).default('INFO'), // INFO, SUCCESS, WARNING, ALERT
+  isRead: boolean('is_read').default(false),
+  link: varchar('link', { length: 255 }),
+  bookingId: integer('booking_id').references(() => exports.bookings.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at').defaultNow(),
+});
+
+exports.notificationRelations = relations(exports.notifications, ({ one }) => ({
+  user: one(exports.users, {
+    fields: [exports.notifications.userId],
+    references: [exports.users.id],
+  }),
+  booking: one(exports.bookings, {
+    fields: [exports.notifications.bookingId],
+    references: [exports.bookings.id],
   }),
 }));
 

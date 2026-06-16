@@ -10,6 +10,7 @@ const userRoutes = require('./routes/user.routes');
 const bookingRoutes = require('./routes/booking.routes');
 const maintenanceRoutes = require('./routes/maintenance.routes');
 const financeRoutes = require('./routes/finance.routes');
+const notificationRoutes = require('./routes/notification.routes');
 
 
 const app = express();
@@ -35,6 +36,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/maintenance', maintenanceRoutes);
 app.use('/api/finance', financeRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Server Start
 app.listen(PORT, () => {

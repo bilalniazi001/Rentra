@@ -12,6 +12,19 @@ const authenticateToken = (req, res, next) => {
   });
 };
 
+// Optional auth — sets req.user if token present, but doesn't block if absent
+const optionalAuth = (req, res, next) => {
+  const token = req.headers['authorization']?.split(' ')[1] || req.cookies.token;
+  if (!token) {
+    req.user = null;
+    return next();
+  }
+  jwt.verify(token, JWT_SECRET, (err, user) => {
+    req.user = err ? null : user;
+    next();
+  });
+};
+
 const authorizeRole = (roles) => {
   return (req, res, next) => {
     if (!roles.includes(req.user.role)) {
@@ -21,4 +34,4 @@ const authorizeRole = (roles) => {
   };
 };
 
-module.exports = { authenticateToken, authorizeRole };
+module.exports = { authenticateToken, optionalAuth, authorizeRole };

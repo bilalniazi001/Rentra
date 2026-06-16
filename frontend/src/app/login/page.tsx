@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { Mail, Lock, LogIn, ShieldCheck, AlertCircle } from 'lucide-react';
 
@@ -135,7 +136,7 @@ export default function LoginPage() {
           <div className="pt-10 border-t border-slate-100 flex justify-between items-center">
             <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">© 2026 Rentra Global</p>
             <div className="flex gap-4">
-              <a href="#" className="text-[9px] font-bold text-slate-400 uppercase hover:text-rentra-orange transition-colors">Privacy Policy</a>
+              <Link href="/register" className="text-[9px] font-bold text-rentra-orange uppercase hover:underline transition-colors">Create Account</Link>
               <a href="#" className="text-[9px] font-bold text-slate-400 uppercase hover:text-rentra-orange transition-colors">Technical Support</a>
             </div>
           </div>

@@ -69,6 +69,9 @@ export default function HomePage() {
                   <Link href="/login" className="hidden md:block text-[11px] font-black uppercase tracking-widest text-black/40 hover:text-black transition-colors">
                      Login
                   </Link>
+                  <Link href="/register" className="hidden md:block text-[11px] font-black uppercase tracking-widest text-black/40 hover:text-black transition-colors">
+                     Register
+                  </Link>
                   <Link href="/fleet">
                      <button className="px-8 py-3.5 bg-rentra-orange rounded-full text-[11px] font-black uppercase tracking-widest text-white hover:scale-105 transition-all shadow-lg shadow-rentra-orange/20 shimmer-btn">
                         Book Now

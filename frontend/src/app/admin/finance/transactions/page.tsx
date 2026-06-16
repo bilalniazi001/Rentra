@@ -45,8 +45,8 @@ const TransactionsPage = () => {
     refNo: item.referenceNo || '---',
     payee: item.payee || 'System / Booking',
     account: item.category,
-    payments: item.type === 'DEBIT' ? `$${parseFloat(item.amount).toLocaleString()}` : '',
-    deposits: item.type === 'CREDIT' ? `$${parseFloat(item.amount).toLocaleString()}` : '',
+    payments: item.type === 'DEBIT' ? `PKR ${parseFloat(item.amount).toLocaleString()}` : '',
+    deposits: item.type === 'CREDIT' ? `PKR ${parseFloat(item.amount).toLocaleString()}` : '',
   }));
 
   const totalPayments = data.filter(t => t.type === 'DEBIT').reduce((acc, i) => acc + parseFloat(i.amount), 0);

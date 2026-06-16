@@ -45,7 +45,7 @@ const InvoicesPage = () => {
     invoiceNo: `INV-${item.id.toString().padStart(5, '0')}`,
     customer: item.customer?.name || 'Guest',
     vehicle: `${item.vehicle?.plateNo} - ${item.vehicle?.model}`,
-    amount: `$${parseFloat(item.totalRent || 0).toLocaleString()}`,
+    amount: `PKR ${parseFloat(item.totalRent || 0).toLocaleString()}`,
     status: item.status === 'COMPLETED' ? 'Paid' : 'Pending'
   }));
 

@@ -1,7 +1,6 @@
 const db = require('../lib/db');
 const { transactions, payrolls, ownerSettlements, vehicles, bookings, users } = require('../db/schema');
 const { eq, and, gte, lte, desc, not, sql, inArray } = require('drizzle-orm');
-
 exports.getStats = async (req, res) => {
   try {
     const allTransactions = await db.query.transactions.findMany({
@@ -286,21 +285,45 @@ exports.getBalanceSheet = async (req, res) => {
     const transactionsData = await db.select().from(transactions);
     const cashInHand = transactionsData.filter(t => t.type === 'CREDIT').reduce((acc, t) => acc + parseFloat(t.amount), 0) - 
                        transactionsData.filter(t => t.type === 'DEBIT').reduce((acc, t) => acc + parseFloat(t.amount), 0);
-    
-    // Simplified Balance Sheet logic
+
+    // Real fleet count for estimated value
+    const allVehicles = await db.select().from(vehicles);
+    const activeVehicles = allVehicles.filter(v => v.status !== 'OUT_OF_SERVICE');
+    const estimatedFleetValue = activeVehicles.length * 1500000; // PKR 15 lac per vehicle avg
+
+    // Accounts receivable = unpaid (ACTIVE/DRAFT) bookings total
+    const activeBookings = await db.query.bookings.findMany({
+      where: (b, { inArray }) => inArray(b.status, ['ACTIVE', 'DRAFT'])
+    });
+    const accountsReceivable = activeBookings.reduce((acc, b) => acc + parseFloat(b.totalRent || 0), 0);
+
+    // Pending owner settlements
+    const settlementsData = await db.select().from(ownerSettlements);
+    const pendingSettlements = settlementsData.reduce((acc, s) => acc + parseFloat(s.amount || 0), 0);
+
+    const totalAssets = cashInHand + accountsReceivable + estimatedFleetValue;
+    const totalLiabilities = pendingSettlements;
+    const retainedEarnings = totalAssets - totalLiabilities;
+
     res.json({
       assets: [
-        { name: 'Cash and Bank', amount: cashInHand },
-        { name: 'Accounts Receivable', amount: 0 }, // Future expansion
-        { name: 'Fleet Value (Estimated)', amount: 25000000 } // Mock or calculate from vehicles
+        { name: 'Cash and Bank', amount: Math.max(cashInHand, 0) },
+        { name: 'Accounts Receivable', amount: accountsReceivable },
+        { name: `Fleet Value (${activeVehicles.length} Vehicles @ Est. PKR 15L avg)`, amount: estimatedFleetValue }
       ],
       liabilities: [
-        { name: 'Owner Settlements Pending', amount: 0 },
+        { name: 'Owner Settlements Paid', amount: pendingSettlements },
         { name: 'Sales Tax Payable', amount: 0 }
       ],
       equity: [
-        { name: 'Retained Earnings', amount: cashInHand }
-      ]
+        { name: 'Retained Earnings', amount: retainedEarnings }
+      ],
+      summary: {
+        totalAssets,
+        totalLiabilities,
+        netEquity: retainedEarnings,
+        vehicleCount: activeVehicles.length
+      }
     });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -318,6 +341,44 @@ exports.getCustomerTransactions = async (req, res) => {
 
     const filtered = data.filter(t => !customerId || t.booking?.customerId === parseInt(customerId));
     res.json(filtered);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+exports.getCustomerPendings = async (req, res) => {
+  try {
+    const activeBookings = await db.query.bookings.findMany({
+      where: (b, { inArray }) => inArray(b.status, ['ACTIVE', 'DRAFT']),
+      with: { customer: true, vehicle: true },
+      orderBy: [desc(bookings.createdAt)]
+    });
+
+    const pendingDetails = await Promise.all(activeBookings.map(async (booking) => {
+      const paymentsMade = await db.query.transactions.findMany({
+        where: and(
+          eq(transactions.bookingId, booking.id),
+          eq(transactions.type, 'CREDIT')
+        )
+      });
+      const totalPaid = paymentsMade.reduce((acc, t) => acc + parseFloat(t.amount || 0), 0);
+      const totalDue = parseFloat(booking.totalRent || 0) + parseFloat(booking.securityDeposit || 0);
+      const balance = totalDue - totalPaid;
+
+      // Check if overdue
+      const isOverdue = booking.endDate && new Date(booking.endDate) < new Date() && booking.status === 'ACTIVE';
+
+      return {
+        ...booking,
+        totalPaid,
+        totalDue,
+        balance,
+        isOverdue,
+        paymentsCount: paymentsMade.length
+      };
+    }));
+
+    res.json(pendingDetails.filter(b => b.balance > 0));
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

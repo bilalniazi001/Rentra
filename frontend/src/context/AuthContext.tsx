@@ -56,7 +56,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       const res = await api.post('/auth/login', { email, password });
       localStorage.setItem('token', res.data.token);
       setUser(res.data.user);
-      router.push('/');
+      // Role-based redirect
+      const role = res.data.user?.role;
+      if (role === 'CUSTOMER') {
+        router.push('/dashboard');
+      } else if (role === 'DRIVER') {
+        router.push('/driver');
+      } else {
+        router.push('/admin/dashboard');
+      }
     } catch (err: any) {
       throw new Error(err.response?.data?.error || 'Login failed');
     }

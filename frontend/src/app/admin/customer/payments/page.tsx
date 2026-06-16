@@ -45,7 +45,7 @@ const CustomerPaymentsPage = () => {
     refNo: item.referenceNo || `REC-${item.id}`,
     method: item.paymentMethod || 'CASH',
     category: item.category,
-    amount: `$${parseFloat(item.amount).toLocaleString()}`,
+    amount: `PKR ${parseFloat(item.amount).toLocaleString()}`,
   }));
 
   const totalReceived = data.reduce((acc, i) => acc + parseFloat(i.amount), 0);

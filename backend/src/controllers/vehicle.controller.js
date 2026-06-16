@@ -3,31 +3,42 @@ const { vehicles, vehicleCategories, users } = require('../db/schema');
 const { eq, and, inArray } = require('drizzle-orm');
 
 exports.getAllVehicles = async (req, res) => {
-  const { category } = req.query;
-  
+  const { category, status, public: isPublic } = req.query;
+
   try {
-    // Drizzle query with relations
     const vehiclesData = await db.query.vehicles.findMany({
-      where: (vehicles, { eq, and, exists }) => {
-        const filters = [];
-        if (category) filters.push(eq(vehicles.categoryId, parseInt(category)));
-        
-        // Admin/HR Filtering via exists/subquery or join
-        // For simplicity, we can filter using a join in findMany if relations are setup
-        return and(...filters);
-      },
-      with: {
-        owner: true,
-        creator: true
-      }
+      with: { owner: true, creator: true }   // removed 'category' relation — conflicts with varchar column
     });
 
-    // Custom filtering for creator role (since findMany 'with' filtering is limited)
-    const filteredVehicles = vehiclesData.filter(v => 
-      ['ADMIN', 'HR'].includes(v.creator?.role)
-    );
+    let filtered = vehiclesData;
 
-    res.json(filteredVehicles);
+    // Public request or unauthenticated: only AVAILABLE vehicles
+    if (isPublic === 'true' || !req.user) {
+      filtered = filtered.filter(v => v.status === 'AVAILABLE');
+    } else {
+      const role = req.user.role;
+      if (!['ADMIN', 'HR'].includes(role)) {
+        if (role === 'OWNER') {
+          filtered = filtered.filter(v => v.ownerId === req.user.id);
+        } else {
+          // CUSTOMER or others: only available
+          filtered = filtered.filter(v => v.status === 'AVAILABLE');
+        }
+      }
+      // ADMIN / HR: no filter, see all
+    }
+
+    if (category) {
+      filtered = filtered.filter(v =>
+        v.category?.toLowerCase() === category.toLowerCase()
+      );
+    }
+
+    if (status) {
+      filtered = filtered.filter(v => v.status === status);
+    }
+
+    res.json(filtered);
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
