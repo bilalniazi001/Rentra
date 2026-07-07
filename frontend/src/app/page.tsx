@@ -2,6 +2,10 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+
+// Page-level metadata is exported from a separate server component pattern,
+// but since this is a 'use client' page, we set it via next/head approach.
+// The root layout metadata handles the base SEO for the homepage.
 import {
    Car,
    MapPin,

@@ -16,10 +16,15 @@ const customIcon = new L.Icon({
 interface Vehicle {
   id: number;
   plateNo: string;
+  model?: string;
   lat: number;
   lng: number;
   speed: number;
   status: string;
+  customerName?: string | null;
+  driverName?: string | null;
+  bookingId?: number | null;
+  tripStartedAt?: string | null;
 }
 
 const Map = ({ vehicles }: { vehicles: Vehicle[] }) => {
@@ -39,9 +44,28 @@ const Map = ({ vehicles }: { vehicles: Vehicle[] }) => {
           <React.Fragment key={v.id}>
             <Marker position={[v.lat, v.lng]} icon={customIcon}>
               <Popup className="custom-popup">
-                <div className="p-2 min-w-[150px]">
+                <div className="p-3 min-w-[180px]">
                   <p className="text-[10px] font-black uppercase text-rentra-orange tracking-widest">{v.plateNo}</p>
-                  <p className="text-xs font-bold mt-1 text-slate-900">{v.status} • {Math.round(v.speed)} km/h</p>
+                  <p className="text-xs font-bold mt-1 text-slate-900">{v.model || ''}</p>
+                  <p className="text-[10px] font-bold text-slate-500 mt-0.5">
+                    {v.status} {v.speed > 0 ? `• ${Math.round(v.speed)} km/h` : '• Parked'}
+                  </p>
+                  {v.customerName && (
+                    <p className="text-[10px] text-slate-600 mt-1.5 pt-1.5 border-t border-slate-100">
+                      👤 {v.customerName}
+                    </p>
+                  )}
+                  {v.driverName && (
+                    <p className="text-[10px] text-slate-500">🚗 {v.driverName}</p>
+                  )}
+                  {v.bookingId && (
+                    <p className="text-[9px] text-slate-400 mt-0.5">#BK-{v.bookingId.toString().padStart(4,'0')}</p>
+                  )}
+                  {v.tripStartedAt && (
+                    <p className="text-[9px] text-emerald-600 font-bold mt-0.5">
+                      Trip started {new Date(v.tripStartedAt).toLocaleTimeString('en-PK', {hour:'2-digit', minute:'2-digit'})}
+                    </p>
+                  )}
                 </div>
               </Popup>
             </Marker>

@@ -40,7 +40,7 @@ const SettlementsPage = () => {
     date: new Date(item.date).toLocaleDateString(),
     owner: item.owner?.name || 'Owner Node',
     vehicle: `${item.vehicle?.plateNo} - ${item.vehicle?.model}`,
-    amount: `$${parseFloat(item.amount).toLocaleString()}`,
+    amount: `PKR ${parseFloat(item.amount).toLocaleString()}`,
     status: 'Settled'
   }));
 

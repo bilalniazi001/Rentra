@@ -1,12 +1,15 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
-import { Mail, Lock, LogIn, ShieldCheck, AlertCircle } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { Mail, Lock, ShieldCheck, AlertCircle } from 'lucide-react';
 
-export default function LoginPage() {
+function LoginContent() {
   const { login } = useAuth();
+  const searchParams = useSearchParams();
+  const redirectTo = searchParams.get('redirect');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -18,7 +21,7 @@ export default function LoginPage() {
     setError('');
     
     try {
-      await login(email, password);
+      await login(email, password, redirectTo || undefined);
     } catch (err: any) {
       setError(err.message || 'Invalid credentials. Access Denied.');
       setLoading(false);
@@ -143,5 +146,17 @@ export default function LoginPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={
+      <div className="h-screen w-screen flex items-center justify-center bg-white">
+        <div className="text-slate-400 text-xs font-black uppercase tracking-[0.5em] animate-pulse">Loading...</div>
+      </div>
+    }>
+      <LoginContent />
+    </Suspense>
   );
 }

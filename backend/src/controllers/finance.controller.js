@@ -238,16 +238,21 @@ exports.getSettlements = async (req, res) => {
 
 exports.getTrialBalance = async (req, res) => {
   try {
-    const data = await db.select().from(transactions);
-    const groups = data.reduce((acc, t) => {
+    // Only include transactions created by ADMIN/HR (same filter as getStats/getLedger)
+    const data = await db.query.transactions.findMany({
+      with: { creator: { columns: { role: true } } },
+    });
+    const adminData = data.filter(t => ['ADMIN', 'HR'].includes(t.creator?.role));
+
+    const groups = adminData.reduce((acc, t) => {
       const cat = t.category || 'MISC';
       if (!acc[cat]) acc[cat] = { debit: 0, credit: 0 };
       if (t.type === 'DEBIT') acc[cat].debit += parseFloat(t.amount);
       else acc[cat].credit += parseFloat(t.amount);
       return acc;
     }, {});
-    res.json(Object.entries(groups).map(([category, totals]) => ({ 
-      account: category, // Using transaction_category as account name
+    res.json(Object.entries(groups).map(([category, totals]) => ({
+      account: category,
       debit: totals.debit,
       credit: totals.credit,
       balance: totals.credit - totals.debit
@@ -260,14 +265,20 @@ exports.getTrialBalance = async (req, res) => {
 exports.getIncomeStatement = async (req, res) => {
   try {
     const { month, year } = req.query;
-    const all = await db.select().from(transactions);
+    // Only ADMIN/HR created transactions — consistent with getStats
+    const all = await db.query.transactions.findMany({
+      with: { creator: { columns: { role: true } } },
+    });
     const filtered = all.filter(t => {
+      const isAdminTx = ['ADMIN', 'HR'].includes(t.creator?.role);
       const d = new Date(t.createdAt);
-      return (!month || d.getMonth() + 1 === parseInt(month)) && (!year || d.getFullYear() === parseInt(year));
+      const matchMonth = !month || d.getMonth() + 1 === parseInt(month);
+      const matchYear  = !year  || d.getFullYear()  === parseInt(year);
+      return isAdminTx && matchMonth && matchYear;
     });
 
-    const revenue = filtered.filter(t => t.type === 'CREDIT').reduce((acc, t) => acc + parseFloat(t.amount), 0);
-    const expenses = filtered.filter(t => t.type === 'DEBIT').reduce((acc, t) => acc + parseFloat(t.amount), 0);
+    const revenue  = filtered.filter(t => t.type === 'CREDIT').reduce((acc, t) => acc + parseFloat(t.amount), 0);
+    const expenses = filtered.filter(t => t.type === 'DEBIT' ).reduce((acc, t) => acc + parseFloat(t.amount), 0);
 
     res.json({
       revenue,
@@ -282,48 +293,57 @@ exports.getIncomeStatement = async (req, res) => {
 
 exports.getBalanceSheet = async (req, res) => {
   try {
-    const transactionsData = await db.select().from(transactions);
-    const cashInHand = transactionsData.filter(t => t.type === 'CREDIT').reduce((acc, t) => acc + parseFloat(t.amount), 0) - 
-                       transactionsData.filter(t => t.type === 'DEBIT').reduce((acc, t) => acc + parseFloat(t.amount), 0);
+    const transactionsData = await db.query.transactions.findMany({
+      with: { creator: { columns: { role: true } } },
+    });
+    // Only admin/HR transactions for accurate cash-in-hand
+    const adminTx = transactionsData.filter(t => ['ADMIN', 'HR'].includes(t.creator?.role));
+    const cashInHand =
+      adminTx.filter(t => t.type === 'CREDIT').reduce((acc, t) => acc + parseFloat(t.amount), 0) -
+      adminTx.filter(t => t.type === 'DEBIT' ).reduce((acc, t) => acc + parseFloat(t.amount), 0);
 
-    // Real fleet count for estimated value
-    const allVehicles = await db.select().from(vehicles);
+    // Fleet value — use sum of monthlyRate * 12 as proxy for annual value, or fallback to count-based
+    const allVehicles = await db.query.vehicles.findMany();
     const activeVehicles = allVehicles.filter(v => v.status !== 'OUT_OF_SERVICE');
-    const estimatedFleetValue = activeVehicles.length * 1500000; // PKR 15 lac per vehicle avg
+    // Use monthlyRate * 12 if set, else PKR 10L per vehicle as conservative default
+    const estimatedFleetValue = activeVehicles.reduce((acc, v) => {
+      const monthly = parseFloat(v.monthlyRate || '0');
+      return acc + (monthly > 0 ? monthly * 12 : 1000000);
+    }, 0);
 
-    // Accounts receivable = unpaid (ACTIVE/DRAFT) bookings total
+    // Accounts receivable = unpaid (ACTIVE/DRAFT) bookings
     const activeBookings = await db.query.bookings.findMany({
-      where: (b, { inArray }) => inArray(b.status, ['ACTIVE', 'DRAFT'])
+      where: (b, { inArray }) => inArray(b.status, ['ACTIVE', 'DRAFT']),
     });
     const accountsReceivable = activeBookings.reduce((acc, b) => acc + parseFloat(b.totalRent || 0), 0);
 
-    // Pending owner settlements
+    // Pending owner settlements (liabilities)
     const settlementsData = await db.select().from(ownerSettlements);
     const pendingSettlements = settlementsData.reduce((acc, s) => acc + parseFloat(s.amount || 0), 0);
 
-    const totalAssets = cashInHand + accountsReceivable + estimatedFleetValue;
+    const totalAssets      = Math.max(cashInHand, 0) + accountsReceivable + estimatedFleetValue;
     const totalLiabilities = pendingSettlements;
     const retainedEarnings = totalAssets - totalLiabilities;
 
     res.json({
       assets: [
-        { name: 'Cash and Bank', amount: Math.max(cashInHand, 0) },
+        { name: 'Cash and Bank',       amount: Math.max(cashInHand, 0) },
         { name: 'Accounts Receivable', amount: accountsReceivable },
-        { name: `Fleet Value (${activeVehicles.length} Vehicles @ Est. PKR 15L avg)`, amount: estimatedFleetValue }
+        { name: `Fleet Value (${activeVehicles.length} active vehicles)`, amount: estimatedFleetValue },
       ],
       liabilities: [
         { name: 'Owner Settlements Paid', amount: pendingSettlements },
-        { name: 'Sales Tax Payable', amount: 0 }
+        { name: 'Sales Tax Payable',      amount: 0 },
       ],
       equity: [
-        { name: 'Retained Earnings', amount: retainedEarnings }
+        { name: 'Retained Earnings', amount: retainedEarnings },
       ],
       summary: {
         totalAssets,
         totalLiabilities,
         netEquity: retainedEarnings,
-        vehicleCount: activeVehicles.length
-      }
+        vehicleCount: activeVehicles.length,
+      },
     });
   } catch (error) {
     res.status(500).json({ error: error.message });

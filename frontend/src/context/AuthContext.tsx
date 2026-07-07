@@ -13,7 +13,7 @@ interface User {
 
 interface AuthContextType {
   user: User | null;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, redirectTo?: string) => Promise<void>;
   logout: () => Promise<void>;
   loading: boolean;
 }
@@ -51,17 +51,24 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     checkAuth();
   }, [pathname]);
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string, redirectTo?: string) => {
     try {
       const res = await api.post('/auth/login', { email, password });
       localStorage.setItem('token', res.data.token);
       setUser(res.data.user);
+      // If redirect param exists, go there
+      if (redirectTo) {
+        router.push(redirectTo);
+        return;
+      }
       // Role-based redirect
       const role = res.data.user?.role;
       if (role === 'CUSTOMER') {
         router.push('/dashboard');
       } else if (role === 'DRIVER') {
         router.push('/driver');
+      } else if (role === 'OWNER') {
+        router.push('/owner');
       } else {
         router.push('/admin/dashboard');
       }

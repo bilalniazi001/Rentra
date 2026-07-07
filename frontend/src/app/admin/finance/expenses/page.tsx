@@ -44,7 +44,7 @@ const ExpensesPage = () => {
     refNo: item.referenceNo || '---',
     payee: item.payee || 'Expense Node',
     category: item.category,
-    amount: `$${parseFloat(item.amount).toLocaleString()}`,
+    amount: `PKR ${parseFloat(item.amount).toLocaleString()}`,
   }));
 
   const totalExpense = data.reduce((acc, i) => acc + parseFloat(i.amount), 0);

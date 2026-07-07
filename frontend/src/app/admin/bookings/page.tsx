@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import api from '@/lib/axios';
 import { toast } from 'react-hot-toast';
+import FileUpload from '@/components/FileUpload';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface Booking {
@@ -30,6 +31,8 @@ interface Booking {
   fuelOption: string;
   driverOption: string;
   otherLiabilities: number;
+  cnicFrontUrl?: string;
+  cnicBackUrl?: string;
 }
 
 interface Vehicle {
@@ -187,6 +190,7 @@ const BookingsPage = () => {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [drivers, setDrivers] = useState<Driver[]>([]);
+  const [customers, setCustomers] = useState<{ id: number; name: string; phone?: string; cnic?: string; email?: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
@@ -198,32 +202,38 @@ const BookingsPage = () => {
   const [invoiceData, setInvoiceData] = useState<{ booking: Booking; payments: Payment[]; summary: any } | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Booking | null>(null);
   const [cancelReason, setCancelReason] = useState('');
+  // 'existing' = select from registered customers, 'new' = manual entry
+  const [customerMode, setCustomerMode] = useState<'existing' | 'new'>('existing');
 
   // Payment form
   const [paymentForm, setPaymentForm] = useState({ amount: '', paymentMethod: 'CASH', referenceNo: '', notes: '' });
 
   // Create form
   const [formData, setFormData] = useState({
-    vehicleId: '', clientName: '', clientPhone: '', clientCNIC: '', clientAddress: '',
+    vehicleId: '', customerId: '', clientName: '', clientPhone: '', clientCNIC: '', clientAddress: '',
     startDate: '', endDate: '', rentalBasis: 'DAILY', baseRate: '', securityDeposit: '',
     fuelOption: 'SELF', driverOption: 'SELF', driverRate: '', otherLiabilities: '',
     assignedDriverId: '',
   });
   const [selectedVehicleOwner, setSelectedVehicleOwner] = useState('');
+  const [cnicFrontUrl, setCnicFrontUrl] = useState('');
+  const [cnicBackUrl, setCnicBackUrl] = useState('');
 
   const invoicePrintRef = useRef<HTMLDivElement>(null);
 
   // ── Data fetching ──────────────────────────────────────────────────────────
   const fetchData = async () => {
     try {
-      const [bRes, vRes, dRes] = await Promise.all([
+      const [bRes, vRes, dRes, cRes] = await Promise.all([
         api.get('/bookings'),
         api.get('/vehicles'),
-        api.get('/users/employees?role=DRIVER'),
+        api.get('/users/employees'),
+        api.get('/users/customers'),
       ]);
       setBookings(bRes.data);
       setVehicles(vRes.data);
       setDrivers(dRes.data.filter((u: any) => u.role === 'DRIVER'));
+      setCustomers(cRes.data);
     } catch (err) {
       toast.error('Failed to load bookings.');
     } finally {
@@ -249,7 +259,39 @@ const BookingsPage = () => {
   const activeCount = bookings.filter(b => b.status === 'ACTIVE').length;
   const draftCount = bookings.filter(b => b.status === 'DRAFT').length;
 
-  // ── Helpers ────────────────────────────────────────────────────────────────
+  const handleVehicleSelect = (vId: string, rentalBasis?: string) => {
+    const v = vehicles.find(v => v.id === parseInt(vId));
+    const basis = rentalBasis || formData.rentalBasis;
+    const rateMap: Record<string, string> = {
+      DAILY:   (v as any)?.dailyRate?.toString() || '',
+      WEEKLY:  (v as any)?.weeklyRate?.toString() || '',
+      MONTHLY: (v as any)?.monthlyRate?.toString() || '',
+      HOURLY:  (v as any)?.hourlyRate?.toString() || '',
+    };
+    setFormData({
+      ...formData,
+      vehicleId: vId,
+      baseRate: rateMap[basis] || '',
+    });
+    setSelectedVehicleOwner(v?.owner?.name || 'Company');
+  };
+
+  // Auto-fill client fields when an existing customer is selected
+  const handleCustomerSelect = (customerId: string) => {
+    if (!customerId) {
+      setFormData({ ...formData, customerId: '', clientName: '', clientPhone: '', clientCNIC: '' });
+      return;
+    }
+    const c = customers.find(c => c.id === parseInt(customerId));
+    if (!c) return;
+    setFormData({
+      ...formData,
+      customerId,
+      clientName: c.name,
+      clientPhone: c.phone || '',
+      clientCNIC: c.cnic || '',
+    });
+  };
   const calcDays = (f: typeof formData) => {
     if (!f.startDate || !f.endDate) return 1;
     const diff = (new Date(f.endDate).getTime() - new Date(f.startDate).getTime()) / (1000 * 60 * 60 * 24);
@@ -270,8 +312,11 @@ const BookingsPage = () => {
     try {
       const res = await api.post('/bookings', {
         ...formData,
+        customerId: formData.customerId || undefined,
         customerName: formData.clientName,
         totalRent: calcTotal(formData),
+        cnicFrontUrl,
+        cnicBackUrl,
       });
       
       // If driver was selected, assign immediately
@@ -287,7 +332,15 @@ const BookingsPage = () => {
 
       toast.success('Booking created successfully.');
       setIsCreateOpen(false);
-      setFormData({ vehicleId: '', clientName: '', clientPhone: '', clientCNIC: '', clientAddress: '', startDate: '', endDate: '', rentalBasis: 'DAILY', baseRate: '', securityDeposit: '', fuelOption: 'SELF', driverOption: 'SELF', driverRate: '', otherLiabilities: '', assignedDriverId: '' });
+      setCustomerMode('existing');
+      setFormData({
+        vehicleId: '', customerId: '', clientName: '', clientPhone: '', clientCNIC: '',
+        clientAddress: '', startDate: '', endDate: '', rentalBasis: 'DAILY', baseRate: '',
+        securityDeposit: '', fuelOption: 'SELF', driverOption: 'SELF', driverRate: '',
+        otherLiabilities: '', assignedDriverId: '',
+      });
+      setCnicFrontUrl('');
+      setCnicBackUrl('');
       fetchData();
     } catch (err: any) {
       toast.error(err?.response?.data?.error || 'Failed to create booking.');
@@ -385,8 +438,37 @@ const BookingsPage = () => {
     }
   };
 
-  const handlePrint = () => {
-    window.print();
+  const handlePrint = async () => {
+    if (!invoiceData) return;
+    try {
+      const { jsPDF } = await import('jspdf');
+      const { default: html2canvas } = await import('html2canvas');
+
+      const element = invoicePrintRef.current;
+      if (!element) { window.print(); return; }
+
+      toast.loading('Generating PDF...', { id: 'pdf' });
+
+      const canvas = await html2canvas(element, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: '#ffffff',
+      });
+
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+
+      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+      pdf.save(`INV-${invoiceData.booking.id.toString().padStart(5, '0')}.pdf`);
+
+      toast.success('PDF downloaded!', { id: 'pdf' });
+    } catch (err) {
+      toast.error('PDF generation failed. Using print instead.', { id: 'pdf' });
+      window.print();
+    }
   };
 
   // ─── Render ────────────────────────────────────────────────────────────────
@@ -617,25 +699,100 @@ const BookingsPage = () => {
 
               <form onSubmit={handleCreate} className="space-y-8">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                  {/* Client */}
+                  {/* ── Section 1: Client Details ── */}
                   <div className="space-y-4">
                     <p className="text-[10px] font-black text-rentra-orange uppercase tracking-widest border-b border-slate-100 pb-2">1. Client Details</p>
-                    {[
-                      { label: 'Full Name', field: 'clientName', placeholder: 'Ahmed Ali', required: true },
-                      { label: 'Phone', field: 'clientPhone', placeholder: '03XXXXXXXXX', required: true },
-                      { label: 'CNIC', field: 'clientCNIC', placeholder: 'XXXXX-XXXXXXX-X', required: true },
-                      { label: 'Address', field: 'clientAddress', placeholder: 'Street, City', required: false },
-                    ].map(f => (
-                      <div key={f.field} className="space-y-1">
-                        <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1">{f.label}</label>
-                        <input
-                          required={f.required} type="text" placeholder={f.placeholder}
-                          className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm font-bold text-slate-900 focus:border-rentra-orange/50 outline-none"
-                          value={(formData as any)[f.field]}
-                          onChange={e => setFormData({ ...formData, [f.field]: e.target.value })}
-                        />
+
+                    {/* Toggle: Existing Customer vs New */}
+                    <div className="flex gap-2 p-1 bg-slate-100 rounded-2xl">
+                      <button
+                        type="button"
+                        onClick={() => { setCustomerMode('existing'); setFormData({ ...formData, customerId: '', clientName: '', clientPhone: '', clientCNIC: '' }); }}
+                        className={`flex-1 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${customerMode === 'existing' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+                      >
+                        Existing Customer
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setCustomerMode('new'); setFormData({ ...formData, customerId: '', clientName: '', clientPhone: '', clientCNIC: '' }); }}
+                        className={`flex-1 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${customerMode === 'new' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}
+                      >
+                        New / Walk-in
+                      </button>
+                    </div>
+
+                    {/* Existing Customer Dropdown */}
+                    {customerMode === 'existing' && (
+                      <div className="space-y-1">
+                        <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1">Select Customer</label>
+                        <select
+                          required
+                          className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm font-bold text-slate-900 outline-none appearance-none focus:border-rentra-orange/50"
+                          value={formData.customerId}
+                          onChange={e => handleCustomerSelect(e.target.value)}
+                        >
+                          <option value="">— Select Registered Customer —</option>
+                          {customers.map(c => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}{c.phone ? ` · ${c.phone}` : ''}
+                            </option>
+                          ))}
+                        </select>
+                        {customers.length === 0 && (
+                          <p className="text-[9px] text-amber-500 font-bold ml-1">No customers registered yet. Use New / Walk-in instead.</p>
+                        )}
+                        {/* Show filled-in preview */}
+                        {formData.customerId && (
+                          <div className="p-3 bg-rentra-orange/5 border border-rentra-orange/20 rounded-2xl space-y-1">
+                            <p className="text-xs font-black text-slate-900">{formData.clientName}</p>
+                            {formData.clientPhone && <p className="text-[10px] text-slate-500 font-bold">{formData.clientPhone}</p>}
+                            {formData.clientCNIC && <p className="text-[10px] text-slate-500 font-bold">CNIC: {formData.clientCNIC}</p>}
+                          </div>
+                        )}
                       </div>
-                    ))}
+                    )}
+
+                    {/* New / Walk-in Manual Entry */}
+                    {customerMode === 'new' && (
+                      <>
+                        {[
+                          { label: 'Full Name', field: 'clientName', placeholder: 'Ahmed Ali', required: true },
+                          { label: 'Phone', field: 'clientPhone', placeholder: '03XXXXXXXXX', required: true },
+                          { label: 'CNIC', field: 'clientCNIC', placeholder: 'XXXXX-XXXXXXX-X', required: true },
+                          { label: 'Address', field: 'clientAddress', placeholder: 'Street, City', required: false },
+                        ].map(f => (
+                          <div key={f.field} className="space-y-1">
+                            <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1">{f.label}</label>
+                            <input
+                              required={f.required} type="text" placeholder={f.placeholder}
+                              className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm font-bold text-slate-900 focus:border-rentra-orange/50 outline-none"
+                              value={(formData as any)[f.field]}
+                              onChange={e => setFormData({ ...formData, [f.field]: e.target.value })}
+                            />
+                          </div>
+                        ))}
+                      </>
+                    )}
+
+                    {/* CNIC Upload — always visible */}
+                    <div className="grid grid-cols-2 gap-3 pt-1">
+                      <FileUpload
+                        label="CNIC Front"
+                        hint="JPG / PNG max 5MB"
+                        accept="image/*"
+                        endpoint="image"
+                        onUpload={urls => setCnicFrontUrl(urls[0] || '')}
+                        existingUrls={cnicFrontUrl ? [cnicFrontUrl] : []}
+                      />
+                      <FileUpload
+                        label="CNIC Back"
+                        hint="JPG / PNG max 5MB"
+                        accept="image/*"
+                        endpoint="image"
+                        onUpload={urls => setCnicBackUrl(urls[0] || '')}
+                        existingUrls={cnicBackUrl ? [cnicBackUrl] : []}
+                      />
+                    </div>
                   </div>
 
                   {/* Vehicle & Dates */}
@@ -647,15 +804,14 @@ const BookingsPage = () => {
                         required
                         className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-sm font-bold text-slate-900 outline-none appearance-none"
                         value={formData.vehicleId}
-                        onChange={e => {
-                          const v = availableVehicles.find(v => v.id === parseInt(e.target.value));
-                          setFormData({ ...formData, vehicleId: e.target.value });
-                          setSelectedVehicleOwner(v?.owner?.name || 'Company');
-                        }}
+                        onChange={e => handleVehicleSelect(e.target.value)}
                       >
                         <option value="" disabled>Select Vehicle</option>
                         {availableVehicles.map(v => (
-                          <option key={v.id} value={v.id}>{v.plateNo} — {v.model}</option>
+                          <option key={v.id} value={v.id}>
+                            {v.plateNo} — {v.model}
+                            {(v as any).dailyRate > 0 ? ` (PKR ${parseFloat((v as any).dailyRate).toLocaleString()}/day)` : ''}
+                          </option>
                         ))}
                       </select>
                     </div>
@@ -803,6 +959,44 @@ const BookingsPage = () => {
                 <p className="text-xs font-bold text-slate-400 uppercase mt-0.5">{manageBooking.vehicle.plateNo} · {manageBooking.vehicle.model}</p>
                 <p className="text-xs font-black text-orange-500 mt-2">PKR {parseFloat(manageBooking.totalRent?.toString() || '0').toLocaleString()}</p>
               </div>
+
+              {/* CNIC Documents Preview */}
+              {(manageBooking.cnicFrontUrl || manageBooking.cnicBackUrl) && (
+                <div className="mb-6">
+                  <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-3">CNIC Documents</p>
+                  <div className="grid grid-cols-2 gap-3">
+                    {manageBooking.cnicFrontUrl && (
+                      <div className="space-y-1">
+                        <p className="text-[9px] font-black uppercase text-slate-300 ml-1">Front</p>
+                        <a href={manageBooking.cnicFrontUrl} target="_blank" rel="noopener noreferrer">
+                          <img
+                            src={manageBooking.cnicFrontUrl}
+                            alt="CNIC Front"
+                            className="w-full h-24 object-cover rounded-xl border border-slate-200 hover:opacity-80 transition-opacity cursor-pointer"
+                          />
+                        </a>
+                      </div>
+                    )}
+                    {manageBooking.cnicBackUrl && (
+                      <div className="space-y-1">
+                        <p className="text-[9px] font-black uppercase text-slate-300 ml-1">Back</p>
+                        <a href={manageBooking.cnicBackUrl} target="_blank" rel="noopener noreferrer">
+                          <img
+                            src={manageBooking.cnicBackUrl}
+                            alt="CNIC Back"
+                            className="w-full h-24 object-cover rounded-xl border border-slate-200 hover:opacity-80 transition-opacity cursor-pointer"
+                          />
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+              {!manageBooking.cnicFrontUrl && !manageBooking.cnicBackUrl && (
+                <div className="mb-6 p-3 bg-amber-50 border border-amber-100 rounded-xl text-amber-600 text-[10px] font-black uppercase tracking-widest flex items-center gap-2">
+                  <AlertCircle size={13} /> No CNIC documents uploaded
+                </div>
+              )}
 
               <div className="space-y-3 mb-6">
                 <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Assign Driver</p>

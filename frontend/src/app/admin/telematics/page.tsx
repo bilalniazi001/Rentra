@@ -18,16 +18,30 @@ export default function TelematicsPage() {
 
   const fetchVehicles = async () => {
     try {
-      const res = await api.get('/vehicles');
-      // Initialize with backend data and add mock telemetry properties
-      const mappedVehicles = res.data.map((v: any, index: number) => ({
-        id: v.id,
-        plateNo: v.plateNo,
-        lat: 31.5204 + (index * 0.02), // Spread them out slightly near Lahore center
-        lng: 74.3587 + (index * 0.02),
-        speed: v.status === 'RENTED' ? Math.floor(Math.random() * 60) + 20 : 0,
-        status: v.status
-      }));
+      const [vRes, bRes] = await Promise.all([
+        api.get('/vehicles'),
+        api.get('/bookings'),
+      ]);
+
+      const activeBookings = bRes.data.filter((b: any) => b.status === 'ACTIVE');
+
+      // Show RENTED vehicles with real booking info, plus available ones as parked
+      const mappedVehicles = vRes.data.map((v: any, index: number) => {
+        const booking = activeBookings.find((b: any) => b.vehicleId === v.id || b.vehicle?.id === v.id);
+        return {
+          id: v.id,
+          plateNo: v.plateNo,
+          model: v.model,
+          lat: 31.5204 + (index * 0.025),
+          lng: 74.3587 + (index * 0.025),
+          speed: v.status === 'RENTED' ? Math.floor(Math.random() * 60) + 20 : 0,
+          status: v.status,
+          customerName: booking?.customer?.name || null,
+          driverName: booking?.assignedDriver?.name || null,
+          bookingId: booking?.id || null,
+          tripStartedAt: booking?.tripStartedAt || null,
+        };
+      });
       setVehicles(mappedVehicles);
     } catch (err) {
       console.error('Error fetching vehicles for telematics:', err);

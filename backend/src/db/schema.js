@@ -74,6 +74,11 @@ exports.vehicles = pgTable('vehicles', {
   categoryId: integer('category_id').references(() => exports.vehicleCategories.id, { onDelete: 'set null' }),
   ownerId: integer('owner_id').references(() => exports.users.id, { onDelete: 'set null' }),
   creatorId: integer('creator_id').references(() => exports.users.id, { onDelete: 'set null' }),
+
+  dailyRate: numeric('daily_rate', { precision: 12, scale: 2 }).default(0),
+  weeklyRate: numeric('weekly_rate', { precision: 12, scale: 2 }).default(0),
+  monthlyRate: numeric('monthly_rate', { precision: 12, scale: 2 }).default(0),
+  hourlyRate: numeric('hourly_rate', { precision: 12, scale: 2 }).default(0),
   
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
@@ -107,6 +112,8 @@ exports.bookings = pgTable('bookings', {
   otherLiabilities: numeric('other_liabilities', { precision: 12, scale: 2 }).default(0),
   assignedDriverId: integer('assigned_driver_id').references(() => exports.users.id, { onDelete: 'set null' }),
   ownerName: varchar('owner_name', { length: 255 }),
+  cnicFrontUrl: text('cnic_front_url'),
+  cnicBackUrl: text('cnic_back_url'),
   tripStartedAt: timestamp('trip_started_at'),
   pickedUpAt: timestamp('picked_up_at'),
   

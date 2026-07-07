@@ -18,6 +18,8 @@ import {
   User as UserIcon
 } from 'lucide-react';
 import api from '@/lib/axios';
+import FileUpload from '@/components/FileUpload';
+import { toast } from 'react-hot-toast';
 
 interface Vehicle {
   id: number;
@@ -66,7 +68,11 @@ const VehiclesPage = () => {
     imageUrl: '',
     insuranceExpiry: '',
     registrationDate: '',
-    monthlyPayout: 0
+    monthlyPayout: 0,
+    dailyRate: '',
+    weeklyRate: '',
+    monthlyRate: '',
+    hourlyRate: '',
   });
 
   const fetchData = async () => {
@@ -95,7 +101,8 @@ const VehiclesPage = () => {
     setFormData({
       model: '', plateNo: '', ownershipType: 'COMPANY', ownerId: '',
       engineNo: '', chassisNo: '', color: '', seatingCapacity: 4,
-      category: '', imageUrl: '', insuranceExpiry: '', registrationDate: '', monthlyPayout: 0
+      category: '', imageUrl: '', insuranceExpiry: '', registrationDate: '', monthlyPayout: 0,
+      dailyRate: '', weeklyRate: '', monthlyRate: '', hourlyRate: '',
     });
     setIsModalOpen(true);
   };
@@ -116,7 +123,11 @@ const VehiclesPage = () => {
       imageUrl: v.imageUrl || '',
       insuranceExpiry: (v as any).insuranceExpiry ? new Date((v as any).insuranceExpiry).toISOString().split('T')[0] : '',
       registrationDate: (v as any).registrationDate ? new Date((v as any).registrationDate).toISOString().split('T')[0] : '',
-      monthlyPayout: (v as any).monthlyPayout || 0
+      monthlyPayout: (v as any).monthlyPayout || 0,
+      dailyRate: (v as any).dailyRate?.toString() || '',
+      weeklyRate: (v as any).weeklyRate?.toString() || '',
+      monthlyRate: (v as any).monthlyRate?.toString() || '',
+      hourlyRate: (v as any).hourlyRate?.toString() || '',
     });
     setIsModalOpen(true);
   };
@@ -243,6 +254,11 @@ const VehiclesPage = () => {
                     <Settings size={14} className="text-rentra-orange" />
                     <span className="text-[10px] font-black uppercase tracking-widest">E: {v.engineNo || '---'} | C: {v.chassisNo || '---'}</span>
                   </div>
+                  {(v as any).dailyRate > 0 && (
+                    <div className="flex items-center gap-3 text-slate-500">
+                      <span className="text-[9px] font-black uppercase tracking-widest text-rentra-orange">PKR {parseFloat((v as any).dailyRate).toLocaleString()} / day</span>
+                    </div>
+                  )}
                </div>
             </div>
 
@@ -297,11 +313,13 @@ const VehiclesPage = () => {
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-2">Asset Image URL</label>
-                    <input 
-                       type="text" placeholder="https://image-source.com/car.jpg"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-5 py-4 text-sm font-bold text-slate-900 focus:border-rentra-orange/50 outline-none transition-all"
-                      value={formData.imageUrl} onChange={(e) => setFormData({...formData, imageUrl: e.target.value})}
+                    <FileUpload
+                      label="Asset Image"
+                      hint="JPG / PNG / WEBP max 5MB"
+                      accept="image/*"
+                      endpoint="image"
+                      onUpload={urls => setFormData({ ...formData, imageUrl: urls[0] || '' })}
+                      existingUrls={formData.imageUrl ? [formData.imageUrl] : []}
                     />
                   </div>
                   <div className="space-y-2">
@@ -376,6 +394,29 @@ const VehiclesPage = () => {
                       className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-5 py-4 text-sm font-bold text-slate-900 focus:border-rentra-orange/50 outline-none transition-all"
                       value={formData.registrationDate} onChange={(e) => setFormData({...formData, registrationDate: e.target.value})}
                     />
+                  </div>
+                </div>
+
+                {/* ── Pricing Column ── */}
+                <div className="space-y-6 md:col-span-3">
+                  <p className="text-[10px] font-black text-rentra-orange uppercase tracking-widest border-b border-slate-100 pb-2">4. Pricing Rates (PKR)</p>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    {[
+                      { label: 'Daily Rate', field: 'dailyRate', placeholder: '5000' },
+                      { label: 'Weekly Rate', field: 'weeklyRate', placeholder: '30000' },
+                      { label: 'Monthly Rate', field: 'monthlyRate', placeholder: '100000' },
+                      { label: 'Hourly Rate', field: 'hourlyRate', placeholder: '500' },
+                    ].map(f => (
+                      <div key={f.field} className="space-y-2">
+                        <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-2">{f.label}</label>
+                        <input
+                          type="number" min="0" placeholder={f.placeholder}
+                          className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-5 py-4 text-sm font-bold text-slate-900 focus:border-rentra-orange/50 outline-none"
+                          value={(formData as any)[f.field]}
+                          onChange={e => setFormData({ ...formData, [f.field]: e.target.value })}
+                        />
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>

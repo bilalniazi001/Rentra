@@ -6,7 +6,8 @@ import { useRouter } from 'next/navigation';
 import {
   CalendarDays, Car, CreditCard, FileText, LogOut, User,
   ChevronRight, Clock, CheckCircle2, Ban, Printer,
-  ArrowRight, Bell, Menu, X, TrendingUp, Shield
+  ArrowRight, Bell, Menu, X, TrendingUp, Shield, Navigation, MapPin,
+  Info, AlertTriangle, Zap
 } from 'lucide-react';
 import api from '@/lib/axios';
 import { useAuth } from '@/context/AuthContext';
@@ -144,7 +145,51 @@ export default function CustomerDashboard() {
   const [activeTab, setActiveTab] = useState<'ALL' | 'ACTIVE' | 'COMPLETED' | 'DRAFT' | 'CANCELLED'>('ALL');
   const [invoiceData, setInvoiceData] = useState<{ booking: Booking; payments: Payment[]; summary: any } | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<{ id: number; title: string; message: string; type: string; isRead: boolean; createdAt: string }[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const invoiceRef = useRef<HTMLDivElement>(null);
+
+  const TYPE_ICONS: Record<string, React.ReactNode> = {
+    SUCCESS: <CheckCircle2 size={13} />,
+    INFO:    <Info size={13} />,
+    WARNING: <AlertTriangle size={13} />,
+    ALERT:   <Zap size={13} />,
+  };
+
+  const fetchNotifications = async () => {
+    try {
+      const res = await api.get('/notifications');
+      setNotifications(res.data.notifications || []);
+      setUnreadCount(res.data.unreadCount || 0);
+    } catch { /* silent */ }
+  };
+
+  const handleMarkRead = async (id: number) => {
+    try {
+      await api.patch(`/notifications/${id}/read`);
+      setNotifications(prev => prev.map(n => n.id === id ? { ...n, isRead: true } : n));
+      setUnreadCount(prev => Math.max(0, prev - 1));
+    } catch { /* silent */ }
+  };
+
+  const handleMarkAllRead = async () => {
+    try {
+      await api.patch('/notifications/read-all');
+      setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
+      setUnreadCount(0);
+    } catch { /* silent */ }
+  };
+
+  const timeAgo = (dateStr: string) => {
+    const diff = Date.now() - new Date(dateStr).getTime();
+    const mins = Math.floor(diff / 60000);
+    if (mins < 1) return 'Just now';
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    return `${Math.floor(hrs / 24)}d ago`;
+  };
 
   useEffect(() => {
     if (!user) { router.push('/login'); return; }
@@ -152,6 +197,9 @@ export default function CustomerDashboard() {
       .then(res => setBookings(res.data))
       .catch(() => toast.error('Failed to load bookings.'))
       .finally(() => setLoading(false));
+    fetchNotifications();
+    const interval = setInterval(fetchNotifications, 30000);
+    return () => clearInterval(interval);
   }, [user, router]);
 
   const openInvoice = async (bk: Booking) => {
@@ -188,6 +236,65 @@ export default function CustomerDashboard() {
             <Link href="/fleet" className="text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-900 transition-colors flex items-center gap-1.5">
               <Car size={14} /> Browse Fleet
             </Link>
+
+            {/* Notification Bell */}
+            <div className="relative">
+              <button
+                onClick={() => setNotifOpen(!notifOpen)}
+                className="relative p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 transition-all"
+              >
+                <Bell size={16} className={unreadCount > 0 ? 'text-rentra-orange' : 'text-slate-400'} />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 w-4 h-4 bg-rentra-orange text-white text-[8px] font-black rounded-full flex items-center justify-center border-2 border-white">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <div className="absolute right-0 top-full mt-2 w-80 bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden z-50">
+                  <div className="flex items-center justify-between px-5 py-3 border-b border-slate-100 bg-slate-50">
+                    <p className="text-xs font-black text-slate-900 uppercase tracking-tight">
+                      Notifications {unreadCount > 0 && <span className="text-rentra-orange">({unreadCount})</span>}
+                    </p>
+                    <div className="flex items-center gap-2">
+                      {unreadCount > 0 && (
+                        <button onClick={handleMarkAllRead} className="text-[9px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-900 transition-colors">
+                          Mark all read
+                        </button>
+                      )}
+                      <button onClick={() => setNotifOpen(false)} className="text-slate-300 hover:text-slate-600">
+                        <X size={14} />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="max-h-72 overflow-y-auto">
+                    {notifications.length === 0 ? (
+                      <div className="py-12 text-center">
+                        <Bell size={24} className="text-slate-200 mx-auto mb-2" />
+                        <p className="text-[10px] font-black uppercase tracking-widest text-slate-300">No notifications yet</p>
+                      </div>
+                    ) : notifications.slice(0, 8).map(n => (
+                      <div
+                        key={n.id}
+                        onClick={() => { handleMarkRead(n.id); setNotifOpen(false); }}
+                        className={`px-5 py-3 border-b border-slate-50 hover:bg-slate-50 cursor-pointer transition-colors ${!n.isRead ? 'bg-rentra-orange/[0.02]' : ''}`}
+                      >
+                        <div className="flex items-start gap-2">
+                          {!n.isRead && <div className="w-1.5 h-1.5 rounded-full bg-rentra-orange flex-shrink-0 mt-1.5" />}
+                          <div className="flex-1 min-w-0">
+                            <p className={`text-xs font-black text-slate-900 leading-tight ${n.isRead ? 'opacity-60' : ''}`}>{n.title}</p>
+                            <p className="text-[10px] text-slate-400 mt-0.5 line-clamp-2">{n.message}</p>
+                            <p className="text-[9px] text-slate-300 font-bold uppercase mt-1">{timeAgo(n.createdAt)}</p>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="flex items-center gap-3 px-4 py-2 bg-slate-100 rounded-2xl">
               <div className="w-7 h-7 rounded-full bg-rentra-orange flex items-center justify-center text-white text-[10px] font-black uppercase">
                 {user.name.charAt(0)}
@@ -247,6 +354,51 @@ export default function CustomerDashboard() {
             </div>
           ))}
         </div>
+
+        {/* ── Live Trip Banner (shows when driver has started) ── */}
+        {bookings.filter(b => b.status === 'ACTIVE' && b.tripStartedAt).map(bk => (
+          <div key={bk.id} className={`rounded-3xl p-5 border-2 ${
+            bk.pickedUpAt
+              ? 'bg-emerald-50 border-emerald-200'
+              : 'bg-blue-50 border-blue-200'
+          }`}>
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+              <div className="flex items-center gap-4">
+                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0 ${
+                  bk.pickedUpAt ? 'bg-emerald-100' : 'bg-blue-100'
+                }`}>
+                  {bk.pickedUpAt
+                    ? <Navigation size={22} className="text-emerald-600 animate-pulse" />
+                    : <Car size={22} className="text-blue-600 animate-pulse" />
+                  }
+                </div>
+                <div>
+                  <p className={`text-xs font-black uppercase tracking-widest ${bk.pickedUpAt ? 'text-emerald-700' : 'text-blue-700'}`}>
+                    {bk.pickedUpAt ? '🟢 You Are In The Vehicle — En Route to Destination' : '🔵 Your Driver Is On The Way to Pick You Up'}
+                  </p>
+                  <p className="text-[10px] font-bold text-slate-500 mt-0.5">
+                    Booking #BK-{bk.id.toString().padStart(4, '0')} · {bk.vehicle?.plateNo} — {bk.vehicle?.model}
+                    {bk.assignedDriver && ` · Driver: ${bk.assignedDriver.name}`}
+                  </p>
+                </div>
+              </div>
+              {/* Progress dots */}
+              <div className="flex items-center gap-2">
+                {[
+                  { label: 'Confirmed', done: true },
+                  { label: 'Driver On Way', done: !!bk.tripStartedAt },
+                  { label: 'Picked Up', done: !!bk.pickedUpAt },
+                  { label: 'Completed', done: false },
+                ].map((s, i) => (
+                  <div key={i} className="flex items-center gap-1">
+                    <div className={`w-2.5 h-2.5 rounded-full ${s.done ? (bk.pickedUpAt && i === 2 ? 'bg-emerald-500' : 'bg-blue-500') : 'bg-slate-200'}`} />
+                    {i < 3 && <div className={`w-6 h-0.5 ${s.done ? (bk.pickedUpAt && i >= 1 ? 'bg-emerald-400' : 'bg-blue-400') : 'bg-slate-200'}`} />}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        ))}
 
         {/* ── Bookings ── */}
         <div className="bg-white border border-slate-200 rounded-[2.5rem] overflow-hidden shadow-sm">
@@ -321,9 +473,37 @@ export default function CustomerDashboard() {
                       <p className="text-[9px] text-slate-400 font-bold uppercase">{bk.rentalBasis}</p>
                     </td>
                     <td className="px-6 py-5">
-                      <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-black border uppercase tracking-[0.1em] ${STATUS_STYLES[bk.status]}`}>
-                        {STATUS_ICONS[bk.status]} {bk.status}
-                      </span>
+                      {/* Live trip stage for ACTIVE bookings */}
+                      {bk.status === 'ACTIVE' ? (
+                        <div className="space-y-1.5">
+                          {/* Stage badge */}
+                          {!bk.tripStartedAt && (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-black border uppercase tracking-[0.1em] text-amber-600 bg-amber-50 border-amber-200">
+                              <Clock size={11} /> Confirmed
+                            </span>
+                          )}
+                          {bk.tripStartedAt && !bk.pickedUpAt && (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-black border uppercase tracking-[0.1em] text-blue-600 bg-blue-50 border-blue-200 animate-pulse">
+                              <Car size={11} /> Driver On Way
+                            </span>
+                          )}
+                          {bk.tripStartedAt && bk.pickedUpAt && (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-black border uppercase tracking-[0.1em] text-emerald-600 bg-emerald-50 border-emerald-200 animate-pulse">
+                              <Navigation size={11} /> En Route
+                            </span>
+                          )}
+                          {/* Driver name */}
+                          {bk.assignedDriverId && (
+                            <p className="text-[9px] text-slate-400 font-bold uppercase tracking-widest">
+                              Driver: {bk.assignedDriver?.name || 'Assigned'}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-black border uppercase tracking-[0.1em] ${STATUS_STYLES[bk.status]}`}>
+                          {STATUS_ICONS[bk.status]} {bk.status}
+                        </span>
+                      )}
                     </td>
                     <td className="px-6 py-5">
                       <button

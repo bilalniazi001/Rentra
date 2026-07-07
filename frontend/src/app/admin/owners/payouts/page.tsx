@@ -44,7 +44,7 @@ const PayoutsPage = () => {
     payee: item.payee || 'Owner Node',
     refNo: item.referenceNo || item.chequeNo || '---',
     method: item.paymentMethod || 'BANK',
-    amount: `$${parseFloat(item.amount).toLocaleString()}`,
+    amount: `PKR ${parseFloat(item.amount).toLocaleString()}`,
   }));
 
   const totalDisbursed = data.reduce((acc, i) => acc + parseFloat(i.amount), 0);

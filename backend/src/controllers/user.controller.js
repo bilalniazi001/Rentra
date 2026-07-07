@@ -118,25 +118,32 @@ exports.getUserById = async (req, res) => {
 
 exports.updateUser = async (req, res) => {
   const { id } = req.params;
-  let { name, email, role, cnic, phone, baseSalary, licenseNo, licenseExpiry } = req.body;
+  let { name, email, role, cnic, phone, baseSalary, licenseNo, licenseExpiry, password } = req.body;
   
   // Normalize empty strings to null for unique columns
   email = email || null;
   licenseNo = licenseNo || null;
 
   try {
+    // Build update payload — only hash password if provided
+    const updateData = {
+      name,
+      email,
+      role,
+      cnic,
+      phone,
+      baseSalary: baseSalary ? parseFloat(baseSalary) : undefined,
+      licenseNo,
+      licenseExpiry: licenseExpiry ? new Date(licenseExpiry) : null,
+      updatedAt: new Date(),
+    };
+
+    if (password && password.trim().length > 0) {
+      updateData.password = await bcrypt.hash(password.trim(), 10);
+    }
+
     const [user] = await db.update(users)
-      .set({ 
-        name, 
-        email, 
-        role, 
-        cnic, 
-        phone,
-        baseSalary: baseSalary ? parseFloat(baseSalary) : undefined,
-        licenseNo: licenseNo,
-        licenseExpiry: licenseExpiry ? new Date(licenseExpiry) : null,
-        updatedAt: new Date()
-      })
+      .set(updateData)
       .where(eq(users.id, parseInt(id)))
       .returning();
     res.json(user);

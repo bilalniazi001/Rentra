@@ -9,7 +9,8 @@ exports.getAllBookings = async (req, res) => {
     const bookingsData = await db.query.bookings.findMany({
       with: { 
         vehicle: true, 
-        customer: true, 
+        customer: true,
+        assignedDriver: true,
         creator: {
           columns: {
             role: true
@@ -19,15 +20,17 @@ exports.getAllBookings = async (req, res) => {
       orderBy: [desc(bookings.createdAt)]
     });
 
-    // Role-based filtering (logic from previous version)
+    // Role-based filtering — null-safe creator check
     const filteredBookings = bookingsData.filter(b => {
       if (req.user.role === 'CUSTOMER') {
         return b.customerId === req.user.id;
       } else if (req.user.role === 'OWNER') {
         return b.vehicle?.ownerId === req.user.id;
+      } else if (req.user.role === 'DRIVER') {
+        return b.assignedDriverId === req.user.id;
       } else {
-        // Admin/HR
-        return ['ADMIN', 'HR'].includes(b.creator?.role);
+        // ADMIN/HR — show all bookings (include those with null creator too)
+        return true;
       }
     });
 

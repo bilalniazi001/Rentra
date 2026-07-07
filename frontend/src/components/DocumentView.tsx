@@ -73,7 +73,7 @@ const DocumentView: React.FC<DocumentViewProps> = ({
               <div key={i} className={`p-4 hover:bg-slate-50 cursor-pointer transition-colors ${i === 1 ? 'bg-blue-50 border-l-4 border-blue-500' : ''}`}>
                  <div className="flex justify-between text-[11px] font-bold">
                     <span className="text-slate-400">{date}</span>
-                    <span className="text-slate-900">${total.toLocaleString()}</span>
+                    <span className="text-slate-900">PKR {total.toLocaleString()}</span>
                  </div>
                  <p className="text-xs font-black text-slate-800 mt-1">{customer.name}</p>
                  <span className="text-[10px] text-slate-400 mt-0.5 block">{title} #{i}</span>
@@ -128,7 +128,7 @@ const DocumentView: React.FC<DocumentViewProps> = ({
                         <span className="text-[10px] font-bold text-slate-400 uppercase">Date:</span>
                         <span className="text-[11px] font-black text-slate-900">{date}</span>
                         <span className="text-[10px] font-bold text-slate-400 uppercase">Amount:</span>
-                        <span className="text-[11px] font-black text-slate-900">${total.toLocaleString()}</span>
+                        <span className="text-[11px] font-black text-slate-900">PKR {total.toLocaleString()}</span>
                         <span className="text-[10px] font-bold text-slate-400 uppercase">Payment:</span>
                         <span className="text-[11px] font-black text-slate-900">{paymentMethod || 'Credit/Cash'}</span>
                      </div>
@@ -153,8 +153,8 @@ const DocumentView: React.FC<DocumentViewProps> = ({
                              <td className="p-4 text-[11px] font-black text-slate-800">{item.service}</td>
                              <td className="p-4 text-[10px] text-slate-500 font-bold italic">{item.description}</td>
                              <td className="p-4 text-[11px] text-center font-bold">{item.qty}</td>
-                             <td className="p-4 text-[11px] text-right font-bold">${item.rate.toLocaleString()}</td>
-                             <td className="p-4 text-[11px] text-right font-black text-slate-900">${item.amount.toLocaleString()}</td>
+                             <td className="p-4 text-[11px] text-right font-bold">PKR {item.rate.toLocaleString()}</td>
+                             <td className="p-4 text-[11px] text-right font-black text-slate-900">PKR {item.amount.toLocaleString()}</td>
                           </tr>
                         ))}
                      </tbody>
@@ -200,8 +200,8 @@ const DocumentView: React.FC<DocumentViewProps> = ({
                      {glSummary?.map((gl, i) => (
                        <tr key={i} className="text-[10px] font-bold">
                           <td className="py-2 text-slate-600">{gl.account}</td>
-                          <td className="py-2 text-right text-slate-900">${gl.debit.toLocaleString()}</td>
-                          <td className="py-2 text-right text-slate-900">${gl.credit.toLocaleString()}</td>
+                          <td className="py-2 text-right text-slate-900">PKR {gl.debit.toLocaleString()}</td>
+                          <td className="py-2 text-right text-slate-900">PKR {gl.credit.toLocaleString()}</td>
                        </tr>
                      ))}
                   </tbody>

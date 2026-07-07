@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { 
   Search, 
   Download, 
@@ -16,6 +16,8 @@ interface Column {
   label: string;
   className?: string;
   align?: 'left' | 'right' | 'center';
+  /** If provided, this key is used to get the raw date value for filtering */
+  dateKey?: string;
 }
 
 interface RegisterTableProps {
@@ -30,6 +32,8 @@ interface RegisterTableProps {
   }[];
   dateRange?: string;
   onDateRangeChange?: (range: string) => void;
+  /** raw ISO date field name on each row — used for client-side date filtering */
+  dateField?: string;
   totalBalance?: number;
   loading?: boolean;
   onRowClick?: (row: any) => void;
@@ -42,10 +46,86 @@ const RegisterTable: React.FC<RegisterTableProps> = ({
   filters,
   dateRange,
   onDateRangeChange,
+  dateField = 'createdAt',
   totalBalance,
   loading,
   onRowClick
 }) => {
+
+  // ── Client-side date filtering ─────────────────────────────────────────────
+  const filteredData = useMemo(() => {
+    if (!dateRange || dateRange === 'All Time') return data;
+
+    const now = new Date();
+    return data.filter(row => {
+      const raw = row[dateField] || row.createdAt || row.date;
+      if (!raw) return true;
+      const d = new Date(raw);
+      if (isNaN(d.getTime())) return true;
+
+      if (dateRange === 'This Month') {
+        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+      }
+      if (dateRange === 'This Year') {
+        return d.getFullYear() === now.getFullYear();
+      }
+      if (dateRange === 'Last Month') {
+        const lm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+        return d.getMonth() === lm.getMonth() && d.getFullYear() === lm.getFullYear();
+      }
+      if (dateRange === 'Last 7 Days') {
+        const cutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        return d >= cutoff;
+      }
+      if (dateRange === 'Last 30 Days') {
+        const cutoff = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+        return d >= cutoff;
+      }
+      return true;
+    });
+  }, [data, dateRange, dateField]);
+
+  // Recalculate balance from filtered data
+  const displayBalance = useMemo(() => {
+    if (totalBalance === undefined) return undefined;
+    // If caller passed totalBalance, recompute from filtered rows automatically
+    // by checking if rows have amount field
+    if (filteredData.length === 0) return 0;
+    const first = filteredData[0];
+    if (first?.type === 'CREDIT' || first?.type === 'DEBIT') {
+      // Finance data — recompute balance
+      return filteredData.reduce((acc, row) => {
+        const amt = parseFloat(
+          (row.amount || '').toString().replace(/[^0-9.-]/g, '')
+        ) || 0;
+        return row.type === 'CREDIT' ? acc + amt : acc - amt;
+      }, 0);
+    }
+    // For non-finance pages (settlements, payouts) just use totalBalance as-is
+    // but scaled to filtered count
+    if (data.length === 0) return 0;
+    return (filteredData.length / data.length) * totalBalance;
+  }, [filteredData, totalBalance, data.length]);
+
+  const exportCSV = () => {
+    if (!filteredData.length) return;
+    const headers = columns.map(c => c.label).join(',');
+    const rows = filteredData.map(row =>
+      columns.map(c => {
+        const val = row[c.key] ?? '';
+        return typeof val === 'string' && val.includes(',') ? `"${val}"` : val;
+      }).join(',')
+    );
+    const csv = [headers, ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${title.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xl">
       {/* ... header code ... */}
@@ -74,11 +154,14 @@ const RegisterTable: React.FC<RegisterTableProps> = ({
                 <select 
                   value={dateRange}
                   onChange={(e) => onDateRangeChange?.(e.target.value)}
-                  className="bg-white text-slate-900 border-none rounded-sm px-3 py-1 text-[11px] font-bold appearance-none pr-8 cursor-pointer min-w-[100px]"
+                  className="bg-white text-slate-900 border-none rounded-sm px-3 py-1 text-[11px] font-bold appearance-none pr-8 cursor-pointer min-w-[120px]"
                 >
-                   <option value="This Year">This Year</option>
+                   <option value="All Time">All Time</option>
                    <option value="This Month">This Month</option>
-                   <option value="Custom">Custom Range</option>
+                   <option value="Last Month">Last Month</option>
+                   <option value="Last 7 Days">Last 7 Days</option>
+                   <option value="Last 30 Days">Last 30 Days</option>
+                   <option value="This Year">This Year</option>
                 </select>
                 <ChevronDown size={12} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               </div>
@@ -90,7 +173,13 @@ const RegisterTable: React.FC<RegisterTableProps> = ({
 
         <div className="flex items-center gap-3">
            <button className="p-1.5 hover:bg-white/10 rounded transition-colors text-slate-300"><Search size={16} /></button>
-           <button className="p-1.5 hover:bg-white/10 rounded transition-colors text-slate-300"><Download size={16} /></button>
+           <button
+             onClick={exportCSV}
+             title="Export CSV"
+             className="p-1.5 hover:bg-white/10 rounded transition-colors text-slate-300 hover:text-white"
+           >
+             <Download size={16} />
+           </button>
            <button className="p-1.5 hover:bg-white/10 rounded transition-colors text-slate-300"><Printer size={16} /></button>
            <button className="p-1.5 hover:bg-white/10 rounded transition-colors text-slate-300"><Settings2 size={16} /></button>
         </div>
@@ -121,7 +210,16 @@ const RegisterTable: React.FC<RegisterTableProps> = ({
                    {columns.map(c => <td key={c.key} className="px-4 py-4 h-12 bg-slate-50/50"></td>)}
                 </tr>
               ))
-            ) : data.map((row, i) => (
+            ) : filteredData.length === 0 ? (
+              <tr>
+                <td colSpan={columns.length} className="px-4 py-16 text-center text-[11px] font-black uppercase tracking-widest text-slate-300">
+                  No records found
+                  {dateRange && dateRange !== 'All Time' && (
+                    <span className="block mt-1 text-[10px] font-bold text-slate-200">for {dateRange}</span>
+                  )}
+                </td>
+              </tr>
+            ) : filteredData.map((row, i) => (
               <tr 
                 key={i} 
                 onClick={() => onRowClick?.(row)}
@@ -142,13 +240,17 @@ const RegisterTable: React.FC<RegisterTableProps> = ({
       </div>
 
       {/* Bottom Balance Bar */}
-      {totalBalance !== undefined && (
-        <div className="bg-slate-50 p-4 border-t border-slate-200 flex justify-end items-center">
+      {displayBalance !== undefined && (
+        <div className="bg-slate-50 p-4 border-t border-slate-200 flex justify-between items-center">
+           <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+             {filteredData.length} of {data.length} records
+             {dateRange && dateRange !== 'All Time' && <span className="ml-2 text-rentra-orange">({dateRange})</span>}
+           </div>
            <div className="flex items-center gap-4">
               <span className="text-xs font-bold text-slate-500 uppercase tracking-widest">Balance:</span>
-              <span className={`text-sm font-black ${totalBalance >= 0 ? 'text-slate-900' : 'text-rose-600'}`}>
-                ${totalBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                {totalBalance < 0 && ' (DR)'}
+              <span className={`text-sm font-black ${displayBalance >= 0 ? 'text-slate-900' : 'text-rose-600'}`}>
+                PKR {Math.abs(displayBalance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                {displayBalance < 0 && ' (DR)'}
               </span>
            </div>
         </div>

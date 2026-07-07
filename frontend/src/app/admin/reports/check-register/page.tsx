@@ -41,7 +41,7 @@ const CheckRegisterPage = () => {
     date: new Date(item.createdAt).toLocaleDateString(),
     refNo: item.chequeNo || item.referenceNo || '---',
     payee: item.payee || 'Vendor Node',
-    amount: `$${parseFloat(item.amount).toLocaleString()}`,
+    amount: `PKR ${parseFloat(item.amount).toLocaleString()}`,
   }));
 
   const totalDisbursed = data.reduce((acc, i) => acc + parseFloat(i.amount), 0);

@@ -40,8 +40,8 @@ const LedgerPage = () => {
     ...item,
     account: item.category,
     date: new Date(item.createdAt).toLocaleDateString(),
-    debit: item.type === 'DEBIT' ? `$${parseFloat(item.amount).toLocaleString()}` : '',
-    credit: item.type === 'CREDIT' ? `$${parseFloat(item.amount).toLocaleString()}` : '',
+    debit: item.type === 'DEBIT' ? `PKR ${parseFloat(item.amount).toLocaleString()}` : '',
+    credit: item.type === 'CREDIT' ? `PKR ${parseFloat(item.amount).toLocaleString()}` : '',
   }));
 
   const totalDebit = data.filter(t => t.type === 'DEBIT').reduce((acc, i) => acc + parseFloat(i.amount), 0);

@@ -26,6 +26,9 @@ function NewBookingContent() {
   const router = useRouter();
   const { user } = useAuth();
   const vehicleId = searchParams.get('vehicleId');
+  // Dates passed from BookingWidget via fleet page
+  const startDateParam = searchParams.get('startDate') || '';
+  const endDateParam   = searchParams.get('endDate')   || '';
 
   const [vehicle, setVehicle] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -38,8 +41,8 @@ function NewBookingContent() {
     clientPhone: '',
     clientCNIC: '',
     clientAddress: '',
-    startDate: '',
-    endDate: '',
+    startDate: startDateParam,
+    endDate: endDateParam,
     rentalBasis: 'DAILY',
     baseRate: '',
     securityDeposit: '',
@@ -56,7 +59,16 @@ function NewBookingContent() {
   useEffect(() => {
     if (!vehicleId) { setLoading(false); return; }
     api.get(`/vehicles/${vehicleId}`)
-      .then(res => setVehicle(res.data))
+      .then(res => {
+        setVehicle(res.data);
+        // Auto-fill daily rate (and pre-fill dates from URL if provided)
+        setForm(f => ({
+          ...f,
+          baseRate: res.data.dailyRate > 0 ? res.data.dailyRate.toString() : f.baseRate,
+          startDate: f.startDate || startDateParam,
+          endDate:   f.endDate   || endDateParam,
+        }));
+      })
       .catch(() => setError('Vehicle not found.'))
       .finally(() => setLoading(false));
   }, [vehicleId]);
@@ -307,7 +319,16 @@ function NewBookingContent() {
                   <select
                     className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3.5 text-sm font-bold text-slate-900 outline-none appearance-none"
                     value={form.rentalBasis}
-                    onChange={e => setForm({ ...form, rentalBasis: e.target.value })}
+                    onChange={e => {
+                      const basis = e.target.value;
+                      const rateMap: Record<string, string> = {
+                        DAILY:   vehicle?.dailyRate?.toString() || '',
+                        WEEKLY:  vehicle?.weeklyRate?.toString() || '',
+                        MONTHLY: vehicle?.monthlyRate?.toString() || '',
+                        HOURLY:  vehicle?.hourlyRate?.toString() || '',
+                      };
+                      setForm({ ...form, rentalBasis: basis, baseRate: rateMap[basis] || form.baseRate });
+                    }}
                   >
                     {['DAILY', 'WEEKLY', 'MONTHLY', 'HOURLY'].map(b => <option key={b} value={b}>{b}</option>)}
                   </select>

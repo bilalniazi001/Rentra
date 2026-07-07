@@ -42,7 +42,7 @@ const DepositDetailsPage = () => {
     customer: item.payee || item.booking?.customer?.name || 'Incoming Node',
     method: item.paymentMethod || 'CASH',
     refNo: item.referenceNo || `DEP-${item.id}`,
-    amount: `$${parseFloat(item.amount).toLocaleString()}`,
+    amount: `PKR ${parseFloat(item.amount).toLocaleString()}`,
   }));
 
   const totalDeposits = data.reduce((acc, i) => acc + parseFloat(i.amount), 0);

@@ -76,26 +76,27 @@ exports.getVehicleById = async (req, res) => {
 exports.createVehicle = async (req, res) => {
   const { 
     plateNo, model, ownershipType, ownerId, monthlyPayout,
-    engineNo, chassisNo, color, insuranceExpiry, registrationDate, seatingCapacity, category, imageUrl
+    engineNo, chassisNo, color, insuranceExpiry, registrationDate,
+    seatingCapacity, category, imageUrl,
+    dailyRate, weeklyRate, monthlyRate, hourlyRate
   } = req.body;
   try {
     const [vehicle] = await db.insert(vehicles).values({ 
-      plateNo, 
-      model, 
-      ownershipType, 
+      plateNo, model, ownershipType, 
       ownerId: ownerId ? parseInt(ownerId) : null,
       monthlyPayout: parseFloat(monthlyPayout) || 0,
       engineNo: engineNo || null,
       chassisNo: chassisNo || null,
-      color,
-      insuranceExpiry: insuranceExpiry ? new Date(insuranceExpiry) : null,
+      color, insuranceExpiry: insuranceExpiry ? new Date(insuranceExpiry) : null,
       registrationDate: registrationDate ? new Date(registrationDate) : null,
       seatingCapacity: seatingCapacity ? parseInt(seatingCapacity) : 4,
-      category,
-      imageUrl,
+      category, imageUrl,
+      dailyRate: parseFloat(dailyRate) || 0,
+      weeklyRate: parseFloat(weeklyRate) || 0,
+      monthlyRate: parseFloat(monthlyRate) || 0,
+      hourlyRate: parseFloat(hourlyRate) || 0,
       creatorId: req.user.id
     }).returning();
-    
     res.json(vehicle);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -106,14 +107,14 @@ exports.updateVehicle = async (req, res) => {
   const { id } = req.params;
   const { 
     plateNo, model, ownershipType, ownerId, status, monthlyPayout,
-    engineNo, chassisNo, color, insuranceExpiry, registrationDate, seatingCapacity, category, imageUrl
+    engineNo, chassisNo, color, insuranceExpiry, registrationDate,
+    seatingCapacity, category, imageUrl,
+    dailyRate, weeklyRate, monthlyRate, hourlyRate
   } = req.body;
   try {
     const [vehicle] = await db.update(vehicles)
       .set({ 
-        plateNo, 
-        model, 
-        ownershipType, 
+        plateNo, model, ownershipType,
         ownerId: ownerId ? parseInt(ownerId) : null,
         status,
         monthlyPayout: monthlyPayout !== undefined ? parseFloat(monthlyPayout) : undefined,
@@ -123,13 +124,15 @@ exports.updateVehicle = async (req, res) => {
         insuranceExpiry: insuranceExpiry ? new Date(insuranceExpiry) : undefined,
         registrationDate: registrationDate ? new Date(registrationDate) : undefined,
         seatingCapacity: seatingCapacity ? parseInt(seatingCapacity) : undefined,
-        category,
-        imageUrl,
+        category, imageUrl,
+        dailyRate: dailyRate !== undefined ? parseFloat(dailyRate) : undefined,
+        weeklyRate: weeklyRate !== undefined ? parseFloat(weeklyRate) : undefined,
+        monthlyRate: monthlyRate !== undefined ? parseFloat(monthlyRate) : undefined,
+        hourlyRate: hourlyRate !== undefined ? parseFloat(hourlyRate) : undefined,
         updatedAt: new Date()
       })
       .where(eq(vehicles.id, parseInt(id)))
       .returning();
-      
     res.json(vehicle);
   } catch (error) {
     res.status(500).json({ error: error.message });

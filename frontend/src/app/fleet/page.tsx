@@ -1,13 +1,14 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Search, ChevronLeft, ChevronRight, Car, Shield, Users,
-  Settings, ArrowRight, Filter, Fuel, Calendar, X, SlidersHorizontal
+  Settings, ArrowRight, Filter, Fuel, Calendar, X, SlidersHorizontal, Lock, MapPin
 } from 'lucide-react';
 import api from '@/lib/axios';
+import { useAuth } from '@/context/AuthContext';
 
 interface Vehicle {
   id: number;
@@ -32,14 +33,43 @@ const getCategoryImage = (name: string) => {
   return '/images/fleet/compact.png';
 };
 
-const FleetPage = () => {
+function FleetPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const { user } = useAuth();
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [seatingFilter, setSeatingFilter] = useState<number | null>(null);
+  const [authPrompt, setAuthPrompt] = useState<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Read query params from BookingWidget
+  const locationParam = searchParams.get('location') || '';
+  const startDateParam = searchParams.get('startDate') || '';
+  const endDateParam = searchParams.get('endDate') || '';
+
+  const calcDays = () => {
+    if (!startDateParam || !endDateParam) return null;
+    const diff = Math.ceil(
+      (new Date(endDateParam).getTime() - new Date(startDateParam).getTime()) / (1000 * 60 * 60 * 24)
+    );
+    return diff > 0 ? diff : null;
+  };
+  const days = calcDays();
+
+  const handleBookClick = (vehicleId: number) => {
+    if (!user) {
+      setAuthPrompt(vehicleId);
+      return;
+    }
+    // Pass dates from widget to booking form
+    const params = new URLSearchParams({ vehicleId: vehicleId.toString() });
+    if (startDateParam) params.set('startDate', startDateParam);
+    if (endDateParam) params.set('endDate', endDateParam);
+    router.push(`/bookings/new?${params.toString()}`);
+  };
 
   useEffect(() => {
     const fetchVehicles = async () => {
@@ -105,6 +135,38 @@ const FleetPage = () => {
             MEET THE <br /><span className="text-rentra-orange">FLEET.</span>
           </h1>
         </div>
+
+        {/* ── Query params banner from BookingWidget ── */}
+        {(locationParam || startDateParam || endDateParam) && (
+          <div className="mb-8 flex flex-wrap items-center gap-3 p-4 bg-rentra-orange/5 border border-rentra-orange/20 rounded-2xl">
+            <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-rentra-orange">
+              <Calendar size={14} /> Search Context:
+            </div>
+            {locationParam && (
+              <span className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-black/10 rounded-full text-[10px] font-black text-black/70">
+                <MapPin size={11} className="text-rentra-orange" /> {locationParam}
+              </span>
+            )}
+            {startDateParam && (
+              <span className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-black/10 rounded-full text-[10px] font-black text-black/70">
+                <Calendar size={11} className="text-rentra-orange" />
+                {new Date(startDateParam + 'T00:00:00').toLocaleDateString('en-PK', { weekday: 'short', day: 'numeric', month: 'short' })}
+                {endDateParam && ` → ${new Date(endDateParam + 'T00:00:00').toLocaleDateString('en-PK', { weekday: 'short', day: 'numeric', month: 'short' })}`}
+              </span>
+            )}
+            {days && (
+              <span className="px-3 py-1.5 bg-rentra-orange text-white rounded-full text-[10px] font-black">
+                {days} day{days !== 1 ? 's' : ''}
+              </span>
+            )}
+            <button
+              onClick={() => router.push('/fleet')}
+              className="ml-auto flex items-center gap-1 text-[10px] font-black uppercase text-black/30 hover:text-black transition-colors"
+            >
+              <X size={12} /> Clear
+            </button>
+          </div>
+        )}
 
         {/* Search + Filters */}
         <div className="flex flex-col md:flex-row gap-4 items-start md:items-center">
@@ -273,14 +335,15 @@ const FleetPage = () => {
 
                     {/* CTA */}
                     <div className="flex gap-3">
-                      <Link
-                        href={`/bookings/new?vehicleId=${v.id}`}
-                        className="flex-1 py-4 bg-black text-white rounded-2xl text-[10px] font-black uppercase tracking-widest text-center hover:bg-rentra-orange transition-all transform hover:-translate-y-0.5 shadow-lg"
+                      <button
+                        onClick={() => handleBookClick(v.id)}
+                        className="flex-1 py-4 bg-black text-white rounded-2xl text-[10px] font-black uppercase tracking-widest text-center hover:bg-rentra-orange transition-all transform hover:-translate-y-0.5 shadow-lg flex items-center justify-center gap-2"
                       >
-                        Book This Vehicle
-                      </Link>
+                        {!user && <Lock size={12} />}
+                        {days ? `Book · PKR ${(parseFloat((v as any).dailyRate || '0') * days).toLocaleString()}` : 'Book This Vehicle'}
+                      </button>
                       <Link
-                        href={`/fleet/${v.id}`}
+                        href={`/fleet/${v.id}${startDateParam ? `?startDate=${startDateParam}&endDate=${endDateParam}` : ''}`}
                         className="w-14 h-14 flex items-center justify-center bg-black/[0.03] border border-black/5 rounded-2xl text-black/20 hover:text-black hover:bg-black/5 transition-all flex-shrink-0"
                       >
                         <ArrowRight size={20} />
@@ -294,9 +357,49 @@ const FleetPage = () => {
         </div>
       </section>
 
+      {/* ── Login Required Modal ── */}
+      {authPrompt !== null && (
+        <div className="fixed inset-0 z-[200] overflow-y-auto">
+          <div className="fixed inset-0 bg-black/60 backdrop-blur-md" onClick={() => setAuthPrompt(null)} />
+          <div className="flex min-h-full items-center justify-center p-4">
+            <div className="relative z-10 bg-white w-full max-w-md rounded-[2.5rem] p-8 shadow-2xl text-center">
+              {/* Icon */}
+              <div className="w-16 h-16 bg-rentra-orange/10 rounded-2xl flex items-center justify-center mx-auto mb-6">
+                <Lock size={28} className="text-rentra-orange" />
+              </div>
+
+              <h2 className="text-2xl font-black uppercase tracking-tighter text-slate-900 mb-2">
+                Login Required
+              </h2>
+              <p className="text-sm font-bold text-slate-400 mb-8 leading-relaxed">
+                You need to be logged in to book a vehicle. Create a free account or sign in to continue.
+              </p>
+
+              <div className="space-y-3">
+                <Link href={`/login?redirect=/bookings/new?vehicleId=${authPrompt}`}>
+                  <button className="w-full py-4 bg-slate-900 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-rentra-orange transition-all">
+                    Sign In to Continue
+                  </button>
+                </Link>
+                <Link href={`/register`}>
+                  <button className="w-full py-4 bg-slate-100 text-slate-700 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-slate-200 transition-all">
+                    Create Free Account
+                  </button>
+                </Link>
+                <button
+                  onClick={() => setAuthPrompt(null)}
+                  className="w-full py-3 text-slate-400 text-[10px] font-black uppercase tracking-widest hover:text-slate-600 transition-all"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ── CTA ── */}
-      <section className="bg-rentra-orange py-24 px-6">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-10">
+      <section className="bg-rentra-orange py-24 px-6">        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-10">
           <div>
             <h2 className="text-4xl md:text-6xl font-black uppercase tracking-tighter text-white leading-none">
               Ready to Drive?
@@ -323,4 +426,14 @@ const FleetPage = () => {
   );
 };
 
-export default FleetPage;
+export default function FleetPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen bg-white flex items-center justify-center">
+        <div className="text-black/20 font-black uppercase tracking-[0.5em] text-sm animate-pulse">Loading Fleet...</div>
+      </div>
+    }>
+      <FleetPageContent />
+    </Suspense>
+  );
+}

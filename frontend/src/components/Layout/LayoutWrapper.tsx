@@ -16,7 +16,8 @@ export default function LayoutWrapper({ children }: { children: React.ReactNode 
   const publicRoutes = ['/', '/login', '/register', '/rewards', '/app', '/business', '/fleet'];
   const isPublicPage = publicRoutes.includes(pathname) || 
     pathname.startsWith('/offers') || 
-    pathname.startsWith('/bookings');
+    pathname.startsWith('/bookings') ||
+    pathname.startsWith('/fleet/');
   
   // Admin pages need the admin layout (Admin and HR can access)
   const isAdminPage = pathname.startsWith('/admin');
@@ -26,6 +27,9 @@ export default function LayoutWrapper({ children }: { children: React.ReactNode 
 
   // Driver portal (/driver) needs auth but its own layout
   const isDriverPortal = pathname.startsWith('/driver');
+
+  // Owner portal (/owner) needs auth but its own layout
+  const isOwnerPortal = pathname.startsWith('/owner');
   
   React.useEffect(() => {
     if (!loading && isAdminPage && !user) {
@@ -37,7 +41,10 @@ export default function LayoutWrapper({ children }: { children: React.ReactNode 
     if (!loading && isDriverPortal && !user) {
       router.push('/login');
     }
-  }, [user, loading, isAdminPage, isCustomerDashboard, isDriverPortal, router]);
+    if (!loading && isOwnerPortal && !user) {
+      router.push('/login');
+    }
+  }, [user, loading, isAdminPage, isCustomerDashboard, isDriverPortal, isOwnerPortal, router]);
 
   if (isPublicPage) {
     return (
@@ -79,6 +86,22 @@ export default function LayoutWrapper({ children }: { children: React.ReactNode 
     return (
       <main className="min-h-screen w-full bg-slate-900 text-white">
         {children}
+      </main>
+    );
+  }
+
+  // Owner portal — light layout
+  if (isOwnerPortal) {
+    if (loading || !user) {
+      return (
+        <div className="h-screen w-screen flex items-center justify-center bg-white">
+          <div className="text-slate-400 text-xs font-black uppercase tracking-[0.5em] animate-pulse">Loading Owner Portal...</div>
+        </div>
+      );
+    }
+    return (
+      <main className="min-h-screen w-full bg-slate-50 text-slate-900 flex flex-col">
+        <div className="flex-1">{children}</div>
       </main>
     );
   }
