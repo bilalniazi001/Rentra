@@ -507,6 +507,142 @@ exports.updateTripStatus = async (req, res) => {
   }
 };
 
+// ── Customer Cancel Booking ──────────────────────────────────────────────────
+exports.customerCancelBooking = async (req, res) => {
+  const { id } = req.params;
+  const { reason } = req.body;
+  try {
+    const booking = await db.query.bookings.findFirst({
+      where: eq(bookings.id, parseInt(id)),
+      with: { vehicle: true, customer: true }
+    });
+
+    if (!booking) return res.status(404).json({ error: 'Booking not found' });
+
+    // Only the booking's customer can cancel
+    if (booking.customerId !== req.user.id) {
+      return res.status(403).json({ error: 'You can only cancel your own bookings.' });
+    }
+
+    // DRAFT — free cancellation
+    if (booking.status === 'DRAFT') {
+      const [updated] = await db.update(bookings)
+        .set({ status: 'CANCELLED', updatedAt: new Date() })
+        .where(eq(bookings.id, parseInt(id)))
+        .returning();
+
+      // Notify admins
+      await notifyAdmins({
+        title: 'Customer Cancelled Booking',
+        message: `${booking.customer?.name || 'Customer'} cancelled booking #BK-${booking.id.toString().padStart(4, '0')}. Reason: ${reason || 'Not provided'}`,
+        type: 'WARNING',
+        link: '/admin/bookings',
+        bookingId: booking.id,
+      });
+
+      return res.json({ message: 'Booking cancelled successfully.', booking: updated, cancellationType: 'FREE' });
+    }
+
+    // ACTIVE — cannot cancel directly, send cancellation request to admin
+    if (booking.status === 'ACTIVE') {
+      // Notify admins of cancellation request
+      await notifyAdmins({
+        title: 'Cancellation Request',
+        message: `${booking.customer?.name || 'Customer'} has requested cancellation for active booking #BK-${booking.id.toString().padStart(4, '0')}. Vehicle: ${booking.vehicle?.plateNo}. Reason: ${reason || 'Not provided'}`,
+        type: 'ALERT',
+        link: '/admin/bookings',
+        bookingId: booking.id,
+      });
+
+      // Notify customer that request is pending
+      await createNotification({
+        userId: req.user.id,
+        title: 'Cancellation Request Sent',
+        message: `Your cancellation request for booking #BK-${booking.id.toString().padStart(4, '0')} has been sent to our team. We will process it shortly.`,
+        type: 'INFO',
+        link: '/dashboard',
+        bookingId: booking.id,
+      });
+
+      return res.json({
+        message: 'Cancellation request sent to admin. Active bookings require admin approval.',
+        cancellationType: 'PENDING_APPROVAL',
+        bookingId: booking.id,
+      });
+    }
+
+    // COMPLETED or already CANCELLED
+    return res.status(400).json({ error: `Cannot cancel a booking with status: ${booking.status}` });
+
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// ── Customer Reschedule Booking ───────────────────────────────────────────────
+exports.rescheduleBooking = async (req, res) => {
+  const { id } = req.params;
+  const { startDate, endDate } = req.body;
+
+  if (!startDate) return res.status(400).json({ error: 'startDate is required.' });
+
+  try {
+    const booking = await db.query.bookings.findFirst({
+      where: eq(bookings.id, parseInt(id)),
+      with: { vehicle: true }
+    });
+
+    if (!booking) return res.status(404).json({ error: 'Booking not found' });
+
+    // Only the booking's customer (or admin/HR) can reschedule
+    const isOwner   = booking.customerId === req.user.id;
+    const isStaff   = ['ADMIN', 'HR'].includes(req.user.role);
+    if (!isOwner && !isStaff) {
+      return res.status(403).json({ error: 'You can only reschedule your own bookings.' });
+    }
+
+    // Only DRAFT bookings can be rescheduled
+    if (booking.status !== 'DRAFT') {
+      return res.status(400).json({ error: 'Only DRAFT bookings can be rescheduled. Contact support for active bookings.' });
+    }
+
+    // Recalculate totalRent based on new dates
+    const newStart = new Date(startDate);
+    const newEnd   = endDate ? new Date(endDate) : null;
+    let newTotalRent = parseFloat(booking.totalRent || '0');
+
+    if (booking.rentalBasis === 'DAILY' && newEnd) {
+      const days = Math.max(1, Math.ceil((newEnd.getTime() - newStart.getTime()) / (1000 * 60 * 60 * 24)));
+      const rate = parseFloat(booking.baseRate || '0');
+      newTotalRent = (rate * days) + parseFloat(booking.securityDeposit || '0') + parseFloat(booking.otherLiabilities || '0');
+    }
+
+    const [updated] = await db.update(bookings)
+      .set({
+        startDate: newStart,
+        endDate:   newEnd,
+        totalRent: newTotalRent,
+        updatedAt: new Date(),
+      })
+      .where(eq(bookings.id, parseInt(id)))
+      .returning();
+
+    // Notify customer
+    await createNotification({
+      userId: booking.customerId,
+      title: 'Booking Rescheduled',
+      message: `Your booking #BK-${booking.id.toString().padStart(4, '0')} has been rescheduled to ${newStart.toLocaleDateString('en-PK')}.`,
+      type: 'SUCCESS',
+      link: '/dashboard',
+      bookingId: booking.id,
+    });
+
+    res.json({ message: 'Booking rescheduled successfully.', booking: updated, newTotalRent });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
 exports.assignDriver = async (req, res) => {
   const { id } = req.params;
   const { driverId } = req.body;
@@ -558,6 +694,46 @@ exports.assignDriver = async (req, res) => {
     });
 
     res.json(fullBooking);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};
+
+// ── Live Tracking (Phase 14) ──────────────────────────────────────────────────
+exports.getBookingTracking = async (req, res) => {
+  const { id } = req.params;
+  try {
+    const booking = await db.query.bookings.findFirst({
+      where: eq(bookings.id, parseInt(id)),
+      with: {
+        vehicle: true,
+        customer: true,
+        assignedDriver: {
+          columns: { id: true, name: true, phone: true }
+        }
+      }
+    });
+
+    if (!booking) return res.status(404).json({ error: 'Booking not found' });
+
+    // Access control
+    if (req.user.role === 'CUSTOMER' && booking.customerId !== req.user.id) {
+      return res.status(403).json({ error: 'Unauthorized' });
+    }
+    if (req.user.role === 'DRIVER' && booking.assignedDriverId !== req.user.id) {
+      return res.status(403).json({ error: 'Unauthorized' });
+    }
+
+    res.json({
+      bookingId: booking.id,
+      status: booking.status,
+      tripStartedAt: booking.tripStartedAt || null,
+      pickedUpAt: booking.pickedUpAt || null,
+      driver: booking.assignedDriver || null,
+      vehicle: booking.vehicle
+        ? { plateNo: booking.vehicle.plateNo, make: booking.vehicle.make, model: booking.vehicle.model }
+        : null,
+    });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

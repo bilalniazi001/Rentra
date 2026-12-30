@@ -7,7 +7,10 @@ exports.getAllVehicles = async (req, res) => {
 
   try {
     const vehiclesData = await db.query.vehicles.findMany({
-      with: { owner: true, creator: true }   // removed 'category' relation — conflicts with varchar column
+      with: {
+        owner: { columns: { id: true, name: true, phone: true } },
+        creator: { columns: { id: true, name: true } },
+      },
     });
 
     let filtered = vehiclesData;
@@ -58,7 +61,7 @@ exports.getVehicleById = async (req, res) => {
   try {
     const vehicle = await db.query.vehicles.findFirst({
       where: eq(vehicles.id, parseInt(id)),
-      with: { owner: true }
+      with: { owner: { columns: { id: true, name: true, phone: true } } },
     });
     
     if (!vehicle) return res.status(404).json({ error: 'Vehicle not found' });

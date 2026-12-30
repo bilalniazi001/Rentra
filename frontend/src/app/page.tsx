@@ -2,35 +2,40 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-
-// Page-level metadata is exported from a separate server component pattern,
-// but since this is a 'use client' page, we set it via next/head approach.
-// The root layout metadata handles the base SEO for the homepage.
+import { useAuth } from '@/context/AuthContext';
 import {
-   Car,
-   MapPin,
-   Calendar,
-   Clock,
-   ChevronRight,
-   ArrowRight,
-   Zap,
-   ShieldCheck,
-   Headphones,
-   Search,
-   Menu,
-   X,
-   Percent,
-   Mail,
-   HelpCircle,
-   Phone
+   Car, ArrowRight, Zap, ShieldCheck, Headphones,
+   Menu, X, Percent, Mail, HelpCircle, Phone,
+   LayoutDashboard, LogOut
 } from 'lucide-react';
 import BookingWidget from '@/components/Booking/BookingWidget';
 
 export default function HomePage() {
+   const { user, logout } = useAuth();
    const [isScrolled, setIsScrolled] = useState(false);
    const [widgetSticky, setWidgetSticky] = useState(false);
    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
    const [activeTab, setActiveTab] = useState('Cars');
+
+   useEffect(() => {
+      const handleScroll = () => {
+         const scrollPos = window.scrollY;
+         setIsScrolled(scrollPos > 40);
+         setWidgetSticky(scrollPos > 550);
+      };
+      window.addEventListener('scroll', handleScroll);
+      return () => window.removeEventListener('scroll', handleScroll);
+   }, []);
+
+   // Role-based portal link
+   const portalLink = () => {
+      if (!user) return null;
+      if (['ADMIN', 'HR'].includes(user.role)) return { href: '/admin/dashboard', label: 'Admin Panel' };
+      if (user.role === 'DRIVER') return { href: '/driver', label: 'My Trips' };
+      if (user.role === 'OWNER') return { href: '/owner', label: 'Owner Portal' };
+      return { href: '/dashboard', label: 'My Dashboard' };
+   };
+   const portal = portalLink();
 
    useEffect(() => {
       const handleScroll = () => {
@@ -70,12 +75,40 @@ export default function HomePage() {
                </div>
 
                <div className="flex items-center gap-6">
-                  <Link href="/login" className="hidden md:block text-[11px] font-black uppercase tracking-widest text-black/40 hover:text-black transition-colors">
-                     Login
-                  </Link>
-                  <Link href="/register" className="hidden md:block text-[11px] font-black uppercase tracking-widest text-black/40 hover:text-black transition-colors">
-                     Register
-                  </Link>
+                  {user ? (
+                     // Logged-in user — show portal link + user pill + logout
+                     <>
+                        {portal && (
+                           <Link href={portal.href} className="hidden md:flex items-center gap-2 text-[11px] font-black uppercase tracking-widest text-black/60 hover:text-black transition-colors">
+                              <LayoutDashboard size={14} /> {portal.label}
+                           </Link>
+                        )}
+                        <div className="hidden md:flex items-center gap-2 px-4 py-2 bg-black/5 rounded-full border border-black/10">
+                           <div className="w-6 h-6 rounded-full bg-rentra-orange flex items-center justify-center text-white text-[10px] font-black">
+                              {user.name.charAt(0).toUpperCase()}
+                           </div>
+                           <span className="text-[11px] font-black text-black/70 uppercase tracking-widest max-w-[100px] truncate">
+                              {user.name.split(' ')[0]}
+                           </span>
+                        </div>
+                        <button
+                           onClick={logout}
+                           className="hidden md:flex items-center gap-1.5 text-[11px] font-black uppercase tracking-widest text-black/30 hover:text-rose-500 transition-colors"
+                        >
+                           <LogOut size={13} /> Out
+                        </button>
+                     </>
+                  ) : (
+                     // Guest — show Login + Register
+                     <>
+                        <Link href="/login" className="hidden md:block text-[11px] font-black uppercase tracking-widest text-black/40 hover:text-black transition-colors">
+                           Login
+                        </Link>
+                        <Link href="/register" className="hidden md:block text-[11px] font-black uppercase tracking-widest text-black/40 hover:text-black transition-colors">
+                           Register
+                        </Link>
+                     </>
+                  )}
                   <Link href="/fleet">
                      <button className="px-8 py-3.5 bg-rentra-orange rounded-full text-[11px] font-black uppercase tracking-widest text-white hover:scale-105 transition-all shadow-lg shadow-rentra-orange/20 shimmer-btn">
                         Book Now

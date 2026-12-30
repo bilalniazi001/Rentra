@@ -22,6 +22,7 @@ const maintenanceRoutes  = require('./routes/maintenance.routes');
 const financeRoutes      = require('./routes/finance.routes');
 const notificationRoutes = require('./routes/notification.routes');
 const uploadRoutes       = require('./routes/upload.routes');
+const driverRoutes       = require('./routes/driver.routes');
 
 const app  = express();
 const PORT = process.env.PORT || 5000;
@@ -83,6 +84,7 @@ app.use('/api/maintenance',   maintenanceRoutes);
 app.use('/api/finance',       financeRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/uploads',       uploadRoutes);
+app.use('/api/drivers',       driverRoutes);
 
 // ── 404 Handler ───────────────────────────────────────────────────────────────
 app.use((req, res) => {

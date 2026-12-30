@@ -7,7 +7,7 @@ import {
   CalendarDays, Car, CreditCard, FileText, LogOut, User,
   ChevronRight, Clock, CheckCircle2, Ban, Printer,
   ArrowRight, Bell, Menu, X, TrendingUp, Shield, Navigation, MapPin,
-  Info, AlertTriangle, Zap
+  Info, AlertTriangle, Zap, Pencil, Calendar
 } from 'lucide-react';
 import api from '@/lib/axios';
 import { useAuth } from '@/context/AuthContext';
@@ -150,6 +150,12 @@ export default function CustomerDashboard() {
   const [unreadCount, setUnreadCount] = useState(0);
   const invoiceRef = useRef<HTMLDivElement>(null);
 
+  // Cancel / Reschedule state
+  const [cancelTarget, setCancelTarget] = useState<Booking | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [rescheduleTarget, setRescheduleTarget] = useState<Booking | null>(null);
+  const [rescheduleData, setRescheduleData] = useState({ startDate: '', endDate: '' });
+
   const TYPE_ICONS: Record<string, React.ReactNode> = {
     SUCCESS: <CheckCircle2 size={13} />,
     INFO:    <Info size={13} />,
@@ -211,6 +217,47 @@ export default function CustomerDashboard() {
     }
   };
 
+  const handleCustomerCancel = async () => {
+    if (!cancelTarget) return;
+    try {
+      await api.patch(`/bookings/${cancelTarget.id}/customer-cancel`, { reason: cancelReason });
+      toast.success('Cancellation processed successfully.');
+      setCancelTarget(null);
+      setCancelReason('');
+      const res = await api.get('/bookings');
+      setBookings(res.data);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'Failed to cancel booking.');
+    }
+  };
+
+  const calcRescheduledTotal = () => {
+    if (!rescheduleTarget || !rescheduleData.startDate || !rescheduleData.endDate) return null;
+    if (rescheduleTarget.rentalBasis !== 'DAILY') return null;
+    const diff = (new Date(rescheduleData.endDate).getTime() - new Date(rescheduleData.startDate).getTime()) / (1000 * 60 * 60 * 24);
+    const days = Math.max(1, Math.ceil(diff));
+    const rate = parseFloat(rescheduleTarget.totalRent || '0') /
+      Math.max(1, Math.ceil((new Date(rescheduleTarget.endDate || rescheduleTarget.startDate).getTime() - new Date(rescheduleTarget.startDate).getTime()) / (1000 * 60 * 60 * 24)));
+    return Math.round(rate * days);
+  };
+
+  const handleReschedule = async () => {
+    if (!rescheduleTarget || !rescheduleData.startDate) return;
+    try {
+      await api.patch(`/bookings/${rescheduleTarget.id}/reschedule`, {
+        startDate: rescheduleData.startDate,
+        endDate: rescheduleData.endDate || undefined,
+      });
+      toast.success('Booking rescheduled successfully!');
+      setRescheduleTarget(null);
+      setRescheduleData({ startDate: '', endDate: '' });
+      const res = await api.get('/bookings');
+      setBookings(res.data);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'Failed to reschedule booking.');
+    }
+  };
+
   const filteredBookings = activeTab === 'ALL' ? bookings : bookings.filter(b => b.status === activeTab);
 
   const stats = {
@@ -235,6 +282,9 @@ export default function CustomerDashboard() {
           <div className="hidden md:flex items-center gap-6">
             <Link href="/fleet" className="text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-900 transition-colors flex items-center gap-1.5">
               <Car size={14} /> Browse Fleet
+            </Link>
+            <Link href="/profile" className="text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-900 transition-colors flex items-center gap-1.5">
+              <User size={14} /> My Profile
             </Link>
 
             {/* Notification Bell */}
@@ -506,12 +556,32 @@ export default function CustomerDashboard() {
                       )}
                     </td>
                     <td className="px-6 py-5">
-                      <button
-                        onClick={() => openInvoice(bk)}
-                        className="flex items-center gap-2 px-4 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-[9px] font-black uppercase tracking-widest text-slate-500 hover:text-slate-900 transition-all"
-                      >
-                        <FileText size={13} /> View
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => openInvoice(bk)}
+                          className="flex items-center gap-2 px-4 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-[9px] font-black uppercase tracking-widest text-slate-500 hover:text-slate-900 transition-all"
+                        >
+                          <FileText size={13} /> View
+                        </button>
+                        {bk.status === 'DRAFT' && (
+                          <>
+                            <button
+                              onClick={() => { setRescheduleTarget(bk); setRescheduleData({ startDate: bk.startDate.slice(0, 10), endDate: bk.endDate ? bk.endDate.slice(0, 10) : '' }); }}
+                              title="Reschedule"
+                              className="p-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-slate-400 hover:text-slate-700 transition-all"
+                            >
+                              <Calendar size={13} />
+                            </button>
+                            <button
+                              onClick={() => setCancelTarget(bk)}
+                              title="Cancel Booking"
+                              className="p-2 bg-rose-50 hover:bg-rose-100 border border-rose-100 rounded-xl text-rose-400 hover:text-rose-600 transition-all"
+                            >
+                              <X size={13} />
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -568,6 +638,142 @@ export default function CustomerDashboard() {
                   summary={invoiceData.summary}
                   userName={user.name}
                 />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Cancel Modal ── */}
+      {cancelTarget && (
+        <div className="fixed inset-0 z-[200] overflow-y-auto">
+          <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-md" onClick={() => { setCancelTarget(null); setCancelReason(''); }} />
+          <div className="flex min-h-full items-center justify-center p-4">
+            <div className="relative z-10 bg-white w-full max-w-md rounded-[2rem] p-8 shadow-2xl border border-slate-200">
+              <div className="mb-6">
+                <h3 className="text-2xl font-black uppercase tracking-tighter text-slate-900 mb-1">
+                  Cancel <span className="text-rose-500">Booking</span>
+                </h3>
+                <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                  #BK-{cancelTarget.id.toString().padStart(4, '0')}
+                </p>
+              </div>
+
+              <div className="p-4 bg-amber-50 border border-amber-100 rounded-2xl mb-6 flex items-start gap-3">
+                <AlertTriangle size={14} className="text-amber-500 flex-shrink-0 mt-0.5" />
+                <p className="text-[10px] text-amber-700 font-bold leading-relaxed">
+                  {cancelTarget.status === 'DRAFT'
+                    ? 'DRAFT bookings can be cancelled for free. This action is immediate.'
+                    : 'ACTIVE bookings require admin approval. A cancellation request will be sent to our team.'}
+                </p>
+              </div>
+
+              <div className="space-y-1.5 mb-6">
+                <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1">Reason (Optional)</label>
+                <textarea
+                  rows={3}
+                  placeholder="Why are you cancelling this booking?"
+                  value={cancelReason}
+                  onChange={e => setCancelReason(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3.5 text-sm font-bold text-slate-900 outline-none focus:border-rose-500/50 focus:ring-4 focus:ring-rose-500/5 transition-all resize-none"
+                />
+              </div>
+
+              <div className="flex gap-3">
+                <button
+                  onClick={() => { setCancelTarget(null); setCancelReason(''); }}
+                  className="flex-1 py-3 bg-slate-50 text-slate-400 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:text-slate-900 transition-all"
+                >
+                  Go Back
+                </button>
+                <button
+                  onClick={handleCustomerCancel}
+                  className="flex-1 py-3 bg-rose-500 text-white rounded-2xl text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-all shadow-lg shadow-rose-500/20"
+                >
+                  Confirm Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Reschedule Modal ── */}
+      {rescheduleTarget && (
+        <div className="fixed inset-0 z-[200] overflow-y-auto">
+          <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-md" onClick={() => { setRescheduleTarget(null); setRescheduleData({ startDate: '', endDate: '' }); }} />
+          <div className="flex min-h-full items-center justify-center p-4">
+            <div className="relative z-10 bg-white w-full max-w-lg rounded-[2rem] p-8 shadow-2xl border border-slate-200">
+              <div className="mb-6">
+                <h3 className="text-2xl font-black uppercase tracking-tighter text-slate-900 mb-1">
+                  Reschedule <span className="text-rentra-orange">Booking</span>
+                </h3>
+                <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+                  #BK-{rescheduleTarget.id.toString().padStart(4, '0')}
+                </p>
+              </div>
+
+              <div className="p-4 bg-slate-50 border border-slate-100 rounded-2xl mb-6">
+                <p className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-2">Current Schedule</p>
+                <div className="flex items-center gap-2 text-sm">
+                  <span className="font-black text-slate-900">
+                    {new Date(rescheduleTarget.startDate).toLocaleDateString('en-PK')}
+                  </span>
+                  <ArrowRight size={12} className="text-slate-300" />
+                  <span className="font-black text-slate-900">
+                    {rescheduleTarget.endDate ? new Date(rescheduleTarget.endDate).toLocaleDateString('en-PK') : 'Open'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-4 mb-6">
+                <div className="space-y-1.5">
+                  <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1">New Start Date</label>
+                  <input
+                    required
+                    type="date"
+                    min={new Date().toISOString().split('T')[0]}
+                    value={rescheduleData.startDate}
+                    onChange={e => setRescheduleData({ ...rescheduleData, startDate: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3.5 text-sm font-bold text-slate-900 outline-none focus:border-rentra-orange/50 focus:ring-4 focus:ring-rentra-orange/5 transition-all"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1">New End Date</label>
+                  <input
+                    type="date"
+                    min={rescheduleData.startDate || new Date().toISOString().split('T')[0]}
+                    value={rescheduleData.endDate}
+                    onChange={e => setRescheduleData({ ...rescheduleData, endDate: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3.5 text-sm font-bold text-slate-900 outline-none focus:border-rentra-orange/50 focus:ring-4 focus:ring-rentra-orange/5 transition-all"
+                  />
+                </div>
+              </div>
+
+              {calcRescheduledTotal() && (
+                <div className="p-5 bg-rentra-orange/5 border border-rentra-orange/20 rounded-2xl mb-6">
+                  <p className="text-[9px] font-black uppercase tracking-widest text-slate-400 mb-1">New Estimated Total</p>
+                  <p className="text-2xl font-black text-rentra-orange">PKR {calcRescheduledTotal()?.toLocaleString()}</p>
+                  <p className="text-[10px] text-slate-400 font-bold mt-1">
+                    Final amount will be recalculated based on rental basis and duration.
+                  </p>
+                </div>
+              )}
+
+              <div className="flex gap-3">
+                <button
+                  onClick={() => { setRescheduleTarget(null); setRescheduleData({ startDate: '', endDate: '' }); }}
+                  className="flex-1 py-3 bg-slate-50 text-slate-400 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:text-slate-900 transition-all"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleReschedule}
+                  disabled={!rescheduleData.startDate}
+                  className="flex-1 py-3 bg-rentra-orange text-white rounded-2xl text-[10px] font-black uppercase tracking-widest hover:scale-105 transition-all shadow-lg shadow-rentra-orange/20 disabled:opacity-50"
+                >
+                  Confirm Reschedule
+                </button>
               </div>
             </div>
           </div>

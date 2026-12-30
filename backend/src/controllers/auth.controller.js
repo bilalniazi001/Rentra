@@ -53,3 +53,53 @@ exports.logout = (req, res) => {
 exports.me = (req, res) => {
   res.json(req.user);
 };
+
+// ── Update own profile (any authenticated user) ───────────────────────────
+exports.updateProfile = async (req, res) => {
+  const { name, email, phone, cnic, password, currentPassword } = req.body;
+  const userId = req.user.id;
+  try {
+    const existing = await db.query.users.findFirst({ where: eq(users.id, userId) });
+    if (!existing) return res.status(404).json({ error: 'User not found.' });
+
+    const updateData = {};
+
+    if (name  && name.trim())  updateData.name  = name.trim();
+    if (phone && phone.trim()) updateData.phone = phone.trim();
+    if (cnic  && cnic.trim())  updateData.cnic  = cnic.trim();
+
+    // Email change — check uniqueness
+    if (email && email.trim() !== existing.email) {
+      const clash = await db.query.users.findFirst({ where: eq(users.email, email.trim()) });
+      if (clash) return res.status(400).json({ error: 'This email is already in use.' });
+      updateData.email = email.trim();
+    }
+
+    // Password change — verify current first
+    if (password && password.length >= 8) {
+      if (!currentPassword) {
+        return res.status(400).json({ error: 'Current password is required to set a new password.' });
+      }
+      const valid = await bcrypt.compare(currentPassword, existing.password);
+      if (!valid) return res.status(400).json({ error: 'Current password is incorrect.' });
+      updateData.password = await bcrypt.hash(password, 10);
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      return res.status(400).json({ error: 'No changes to save.' });
+    }
+
+    updateData.updatedAt = new Date();
+
+    const [updated] = await db.update(users)
+      .set(updateData)
+      .where(eq(users.id, userId))
+      .returning();
+
+    // Return updated user (without password)
+    const { password: _pw, ...safeUser } = updated;
+    res.json({ message: 'Profile updated successfully.', user: safeUser });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+};

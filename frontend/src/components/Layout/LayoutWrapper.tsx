@@ -22,8 +22,8 @@ export default function LayoutWrapper({ children }: { children: React.ReactNode 
   // Admin pages need the admin layout (Admin and HR can access)
   const isAdminPage = pathname.startsWith('/admin');
 
-  // Customer dashboard (/dashboard) needs auth but public layout
-  const isCustomerDashboard = pathname.startsWith('/dashboard');
+  // Customer dashboard (/dashboard, /profile) needs auth but public layout
+  const isCustomerDashboard = pathname.startsWith('/dashboard') || pathname.startsWith('/profile');
 
   // Driver portal (/driver) needs auth but its own layout
   const isDriverPortal = pathname.startsWith('/driver');
@@ -32,17 +32,50 @@ export default function LayoutWrapper({ children }: { children: React.ReactNode 
   const isOwnerPortal = pathname.startsWith('/owner');
   
   React.useEffect(() => {
-    if (!loading && isAdminPage && !user) {
-      router.push('/login');
+    if (loading) return;
+
+    // Admin panel — ONLY ADMIN and HR can access
+    if (isAdminPage) {
+      if (!user) {
+        router.push('/login');
+        return;
+      }
+      if (!['ADMIN', 'HR'].includes(user.role)) {
+        // Non-admin user tried to access admin panel — redirect to their portal
+        if (user.role === 'CUSTOMER') router.push('/dashboard');
+        else if (user.role === 'DRIVER') router.push('/driver');
+        else if (user.role === 'OWNER') router.push('/owner');
+        else router.push('/');
+        return;
+      }
     }
-    if (!loading && isCustomerDashboard && !user) {
+
+    // Customer dashboard — must be logged in
+    if (isCustomerDashboard && !user) {
       router.push('/login');
+      return;
     }
-    if (!loading && isDriverPortal && !user) {
-      router.push('/login');
+
+    // Driver portal — must be logged in AND be a DRIVER
+    if (isDriverPortal) {
+      if (!user) { router.push('/login'); return; }
+      if (user.role !== 'DRIVER') {
+        if (['ADMIN', 'HR'].includes(user.role)) router.push('/admin/dashboard');
+        else if (user.role === 'CUSTOMER') router.push('/dashboard');
+        else if (user.role === 'OWNER') router.push('/owner');
+        else router.push('/');
+      }
     }
-    if (!loading && isOwnerPortal && !user) {
-      router.push('/login');
+
+    // Owner portal — must be logged in AND be an OWNER
+    if (isOwnerPortal) {
+      if (!user) { router.push('/login'); return; }
+      if (user.role !== 'OWNER') {
+        if (['ADMIN', 'HR'].includes(user.role)) router.push('/admin/dashboard');
+        else if (user.role === 'CUSTOMER') router.push('/dashboard');
+        else if (user.role === 'DRIVER') router.push('/driver');
+        else router.push('/');
+      }
     }
   }, [user, loading, isAdminPage, isCustomerDashboard, isDriverPortal, isOwnerPortal, router]);
 
@@ -115,6 +148,14 @@ export default function LayoutWrapper({ children }: { children: React.ReactNode 
         </div>
       </div>
     );
+  }
+
+  // Final guard — non-admin user somehow reached admin layout
+  if (!['ADMIN', 'HR'].includes(user.role)) {
+    if (user.role === 'CUSTOMER') { router.push('/dashboard'); return null; }
+    if (user.role === 'DRIVER')   { router.push('/driver');    return null; }
+    if (user.role === 'OWNER')    { router.push('/owner');     return null; }
+    router.push('/'); return null;
   }
 
   return (

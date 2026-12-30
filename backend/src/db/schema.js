@@ -49,6 +49,7 @@ exports.users = pgTable('users', {
   baseSalary: numeric('base_salary', { precision: 12, scale: 2 }).default(0),
   licenseNo: varchar('license_no', { length: 50 }).unique(),
   licenseExpiry: timestamp('license_expiry'),
+  isOnline: boolean('is_online').default(false),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
 });
